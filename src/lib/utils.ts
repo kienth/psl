@@ -25,6 +25,27 @@ export function formatDate(dateStr: string): string {
   }).format(date);
 }
 
+export function formatHumanTimestamp(dateStr: string): string {
+  if (!dateStr) return "—";
+  const hasTime = dateStr.length > 10 && dateStr.includes("T");
+  const date = new Date(hasTime ? dateStr : `${dateStr}T00:00:00`);
+  if (Number.isNaN(date.getTime())) return dateStr;
+  if (hasTime) {
+    return new Intl.DateTimeFormat("en-US", {
+      month: "short",
+      day: "numeric",
+      year: "numeric",
+      hour: "numeric",
+      minute: "2-digit",
+    }).format(date);
+  }
+  return new Intl.DateTimeFormat("en-US", {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+  }).format(date);
+}
+
 export function todayISO(): string {
   const now = new Date();
   const y = now.getFullYear();

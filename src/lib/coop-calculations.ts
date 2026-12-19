@@ -9,7 +9,14 @@ export function computeMemberSummaries(data: CoopData): MemberSummary[] {
 
   return members.map((member) => {
     const memberShares = shares.filter((s) => s.memberId === member.id);
-    const totalShares = memberShares.reduce(
+    const approvedShares = memberShares.filter(
+      (s) => !s.status || s.status === "approved"
+    );
+    const pendingShareCount = memberShares
+      .filter((s) => s.status === "pending" && s.type === "in")
+      .reduce((acc, tx) => acc + tx.shares, 0);
+
+    const totalShares = approvedShares.reduce(
       (acc, tx) => (tx.type === "in" ? acc + tx.shares : acc - tx.shares),
       0
     );
@@ -26,7 +33,15 @@ export function computeMemberSummaries(data: CoopData): MemberSummary[] {
       .reduce((acc, l) => acc + l.amount, 0);
 
     const totalRepaid = memberLoans
-      .filter((l) => l.type === "repayment")
+      .filter(
+        (l) =>
+          l.type === "repayment" &&
+          (l.status === "paid" || l.status === "approved")
+      )
+      .reduce((acc, l) => acc + l.amount, 0);
+
+    const pendingRepaymentAmount = memberLoans
+      .filter((l) => l.type === "repayment" && l.status === "pending")
       .reduce((acc, l) => acc + l.amount, 0);
 
     const activeLoanBalance = Math.max(0, totalApprovedLoans - totalRepaid);
@@ -50,11 +65,13 @@ export function computeMemberSummaries(data: CoopData): MemberSummary[] {
       member,
       totalShares: safeShares,
       shareCapital,
+      pendingShareCount,
       totalApprovedLoans,
       totalRepaid,
       activeLoanBalance,
       pendingLoanAmount,
       pendingLoanCount: pendingLoans.length,
+      pendingRepaymentAmount,
       maxLoanLimit,
       remainingLoanable,
       loanUtilizationPct,
@@ -89,6 +106,14 @@ export function computeCoopStats(
     (acc, s) => acc + s.pendingLoanAmount,
     0
   );
+  const pendingSharesCount = data.shares.filter(
+    (s) => s.status === "pending"
+  ).length;
+  const pendingRepaymentsCount = data.loans.filter(
+    (l) => l.type === "repayment" && l.status === "pending"
+  ).length;
+  const totalPendingConfirmations =
+    pendingLoansCount + pendingSharesCount + pendingRepaymentsCount;
   const availableFundBalance = totalShareCapital - activeLoansOutstanding;
 
   return {
@@ -101,6 +126,9 @@ export function computeCoopStats(
     activeLoansOutstanding,
     pendingLoansCount,
     pendingLoansAmount,
+    pendingSharesCount,
+    pendingRepaymentsCount,
+    totalPendingConfirmations,
     availableFundBalance,
   };
 }

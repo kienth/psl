@@ -7,6 +7,9 @@ export interface CoopSettings {
   maxLoanMultiplier: number; // e.g., 1.0 = 100% of member's total share value
   fiscalYear: number;
   appsScriptUrl: string;
+  monthlyInterestRate?: number; // e.g., 3 (%)
+  adminFeeRate?: number; // e.g., 1 (%) deducted from each loan
+  loanDueDayLabel?: string; // e.g., "Every 4th of the Month"
 }
 
 export interface Member {
@@ -17,9 +20,11 @@ export interface Member {
   phone: string;
   joinedDate: string; // YYYY-MM-DD
   status: MemberStatus;
+  loanDueLabel?: string; // e.g., "Every 30th of the Month" (falls back to settings)
 }
 
 export type ShareTxType = "in" | "out";
+export type ShareStatus = "pending" | "approved" | "rejected";
 
 export interface ShareTransaction {
   id: string;
@@ -29,9 +34,13 @@ export interface ShareTransaction {
   unitValue: number; // snapshot of share value at transaction time
   date: string; // YYYY-MM-DD
   notes: string;
+  status?: ShareStatus; // defaults to 'approved' for admin entries
+  attachmentUrl?: string;
+  attachmentName?: string;
 }
 
-export type LoanTxType = "loan" | "repayment";
+// 'interest' = monthly interest charged on the outstanding balance (not a cash movement)
+export type LoanTxType = "loan" | "repayment" | "interest";
 export type LoanStatus = "pending" | "approved" | "rejected" | "paid";
 
 export interface LoanTransaction {
@@ -39,10 +48,13 @@ export interface LoanTransaction {
   memberId: string;
   type: LoanTxType; // 'loan' = loan request/output, 'repayment' = payment input
   amount: number;
-  status: LoanStatus; // For repayments, always 'paid'
+  status: LoanStatus; // For admin repayments 'paid'; member repayments can start 'pending'
   date: string; // YYYY-MM-DD
   dueDate?: string; // YYYY-MM-DD (typically year-end)
   purpose: string;
+  adminFeeNote?: string; // e.g., "Paid - 02/18/26" (defaults to "Deducted from loan")
+  attachmentUrl?: string;
+  attachmentName?: string;
 }
 
 export interface CoopData {
@@ -57,11 +69,13 @@ export interface MemberSummary {
   member: Member;
   totalShares: number;
   shareCapital: number;
+  pendingShareCount: number;
   totalApprovedLoans: number;
   totalRepaid: number;
   activeLoanBalance: number;
   pendingLoanAmount: number;
   pendingLoanCount: number;
+  pendingRepaymentAmount: number;
   maxLoanLimit: number;
   remainingLoanable: number;
   loanUtilizationPct: number;
@@ -77,5 +91,8 @@ export interface CoopStats {
   activeLoansOutstanding: number;
   pendingLoansCount: number;
   pendingLoansAmount: number;
+  pendingSharesCount: number;
+  pendingRepaymentsCount: number;
+  totalPendingConfirmations: number;
   availableFundBalance: number;
 }

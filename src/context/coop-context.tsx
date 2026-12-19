@@ -17,6 +17,7 @@ import {
   LoanTransaction,
   Member,
   MemberSummary,
+  ShareStatus,
   ShareTransaction,
 } from "@/types/coop";
 import {
@@ -59,6 +60,7 @@ interface CoopContextValue {
   addShareTx: (tx: Omit<ShareTransaction, "id">) => void;
   updateShareTx: (tx: ShareTransaction) => void;
   deleteShareTx: (id: string) => void;
+  updateShareStatus: (id: string, status: ShareStatus) => void;
 
   // Loans CRUD
   addLoanTx: (tx: Omit<LoanTransaction, "id">) => void;
@@ -228,6 +230,23 @@ export function CoopProvider({ children }: { children: React.ReactNode }) {
     [mutateData, notify]
   );
 
+  const updateShareStatus = useCallback(
+    (id: string, status: ShareStatus) => {
+      mutateData((prev) => ({
+        ...prev,
+        shares: prev.shares.map((s) => (s.id === id ? { ...s, status } : s)),
+      }));
+      const label =
+        status === "approved"
+          ? "Share confirmation approved"
+          : status === "rejected"
+          ? "Share request rejected"
+          : "Share marked pending";
+      notify(label, status === "rejected" ? "default" : "success");
+    },
+    [mutateData, notify]
+  );
+
   // Loans CRUD
   const addLoanTx = useCallback(
     (tx: Omit<LoanTransaction, "id">) => {
@@ -293,11 +312,18 @@ export function CoopProvider({ children }: { children: React.ReactNode }) {
 
   const resetDemoData = useCallback(() => {
     pendingAutoPushRef.current = false;
+    const currentUrl = data.settings.appsScriptUrl;
     const fresh = resetLocalData();
-    setData(fresh);
+    setData({
+      ...fresh,
+      settings: {
+        ...fresh.settings,
+        appsScriptUrl: currentUrl || fresh.settings.appsScriptUrl,
+      },
+    });
     setDataSource("local");
-    notify("Reset to sample cooperative data", "default");
-  }, [notify]);
+    notify("Loaded 2026 cooperative data (click Push to Sheet to sync)", "success");
+  }, [data.settings.appsScriptUrl, notify]);
 
   const syncPush = useCallback(
     async (urlOverride?: string) => {
@@ -373,6 +399,7 @@ export function CoopProvider({ children }: { children: React.ReactNode }) {
         addShareTx,
         updateShareTx,
         deleteShareTx,
+        updateShareStatus,
         addLoanTx,
         updateLoanTx,
         deleteLoanTx,

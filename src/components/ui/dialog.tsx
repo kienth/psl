@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { createPortal } from "react-dom";
 import { X } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -21,6 +22,9 @@ export function Dialog({
   children,
   className,
 }: DialogProps) {
+  const [mounted, setMounted] = React.useState(false);
+  React.useEffect(() => setMounted(true), []);
+
   React.useEffect(() => {
     if (!open) return;
     const handleKey = (e: KeyboardEvent) => {
@@ -34,21 +38,21 @@ export function Dialog({
     };
   }, [open, onOpenChange]);
 
-  if (!open) return null;
+  if (!open || !mounted) return null;
 
-  return (
+  return createPortal(
     <div
       className="fixed inset-0 z-50 flex items-end justify-center sm:items-center p-0 sm:p-4"
       role="dialog"
       aria-modal="true"
     >
       <div
-        className="fixed inset-0 bg-slate-950/50 backdrop-blur-[2px] transition-opacity"
+        className="fixed inset-0 bg-slate-950/45 backdrop-blur-[3px] animate-overlay-in"
         onClick={() => onOpenChange(false)}
       />
       <div
         className={cn(
-          "relative z-10 w-full max-h-[92vh] overflow-y-auto rounded-t-2xl sm:rounded-xl border bg-card p-5 sm:p-6 shadow-xl sm:max-w-lg",
+          "relative z-10 w-full max-h-[92vh] overflow-y-auto rounded-t-2xl sm:rounded-2xl border bg-card p-5 sm:p-6 shadow-2xl sm:max-w-lg animate-dialog-in",
           className
         )}
       >
@@ -72,6 +76,7 @@ export function Dialog({
         </div>
         {children}
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }

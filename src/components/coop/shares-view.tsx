@@ -8,11 +8,15 @@ import {
   Pencil,
   Trash2,
   AlertCircle,
+  Coins,
+  Check,
+  X,
+  Paperclip,
 } from "lucide-react";
 import { useCoop } from "@/context/coop-context";
 import { ShareTransaction, ShareTxType } from "@/types/coop";
 import { formatCurrency, formatDate, todayISO } from "@/lib/utils";
-import { Card, CardContent } from "@/components/ui/card";
+import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -20,6 +24,11 @@ import { Select } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { Dialog } from "@/components/ui/dialog";
+import { MemberAvatar } from "@/components/ui/avatar";
+import {
+  ReceiptAttachment,
+  ReceiptDialog,
+} from "@/components/coop/receipt-dialog";
 import {
   Table,
   TableBody,
@@ -37,6 +46,7 @@ export function SharesView() {
     addShareTx,
     updateShareTx,
     deleteShareTx,
+    updateShareStatus,
   } = useCoop();
   const sym = data.settings.currencySymbol;
   const shareValue = data.settings.shareValue;
@@ -46,6 +56,8 @@ export function SharesView() {
 
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editing, setEditing] = useState<ShareTransaction | null>(null);
+  const [viewingReceipt, setViewingReceipt] =
+    useState<ReceiptAttachment | null>(null);
 
   const [memberId, setMemberId] = useState("");
   const [type, setType] = useState<ShareTxType>("in");
@@ -154,7 +166,7 @@ export function SharesView() {
 
     if (editing) {
       updateShareTx({
-        id: editing.id,
+        ...editing,
         memberId,
         type,
         shares: parsedShares,
@@ -214,45 +226,73 @@ export function SharesView() {
       </div>
 
       {/* Summary Strip */}
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-        <Card>
-          <CardContent className="p-4">
-            <div className="text-xs font-medium text-muted-foreground">
-              Total Shares In
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+        <Card
+          className="animate-card-enter hover:-translate-y-0.5 hover:shadow-md"
+          style={{ animationDelay: "40ms" }}
+        >
+          <div className="p-5 flex items-start justify-between gap-3">
+            <div className="space-y-1 min-w-0">
+              <div className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                Total Shares In
+              </div>
+              <div className="text-2xl font-bold tracking-tight text-emerald-700">
+                +{totalIn.toLocaleString()}{" "}
+                <span className="text-base font-semibold">shares</span>
+              </div>
+              <div className="text-xs text-muted-foreground">
+                {formatCurrency(totalIn * shareValue, sym)} deposited
+              </div>
             </div>
-            <div className="mt-1 text-xl font-bold text-emerald-700">
-              +{totalIn.toLocaleString()} shares
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600">
+              <ArrowDownLeft className="h-5 w-5" />
             </div>
-            <div className="text-xs text-muted-foreground">
-              {formatCurrency(totalIn * shareValue, sym)}
-            </div>
-          </CardContent>
+          </div>
         </Card>
-        <Card>
-          <CardContent className="p-4">
-            <div className="text-xs font-medium text-muted-foreground">
-              Total Shares Out
+
+        <Card
+          className="animate-card-enter hover:-translate-y-0.5 hover:shadow-md"
+          style={{ animationDelay: "90ms" }}
+        >
+          <div className="p-5 flex items-start justify-between gap-3">
+            <div className="space-y-1 min-w-0">
+              <div className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                Total Shares Out
+              </div>
+              <div className="text-2xl font-bold tracking-tight text-rose-600">
+                -{totalOut.toLocaleString()}{" "}
+                <span className="text-base font-semibold">shares</span>
+              </div>
+              <div className="text-xs text-muted-foreground">
+                {formatCurrency(totalOut * shareValue, sym)} withdrawn
+              </div>
             </div>
-            <div className="mt-1 text-xl font-bold text-rose-700">
-              -{totalOut.toLocaleString()} shares
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-rose-50 text-rose-600">
+              <ArrowUpRight className="h-5 w-5" />
             </div>
-            <div className="text-xs text-muted-foreground">
-              {formatCurrency(totalOut * shareValue, sym)}
-            </div>
-          </CardContent>
+          </div>
         </Card>
-        <Card>
-          <CardContent className="p-4">
-            <div className="text-xs font-medium text-muted-foreground">
-              Net Share Capital
+
+        <Card
+          className="animate-card-enter hover:-translate-y-0.5 hover:shadow-md"
+          style={{ animationDelay: "140ms" }}
+        >
+          <div className="p-5 flex items-start justify-between gap-3">
+            <div className="space-y-1 min-w-0">
+              <div className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                Net Share Capital
+              </div>
+              <div className="text-2xl font-bold tracking-tight text-foreground">
+                {formatCurrency(stats.totalShareCapital, sym)}
+              </div>
+              <div className="text-xs text-muted-foreground">
+                {stats.totalShares.toLocaleString()} active shares
+              </div>
             </div>
-            <div className="mt-1 text-xl font-bold">
-              {formatCurrency(stats.totalShareCapital, sym)}
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-teal-50 text-teal-700">
+              <Coins className="h-5 w-5" />
             </div>
-            <div className="text-xs text-muted-foreground">
-              {stats.totalShares.toLocaleString()} active shares
-            </div>
-          </CardContent>
+          </div>
         </Card>
       </div>
 
@@ -287,7 +327,7 @@ export function SharesView() {
 
       {/* Transactions */}
       <Card>
-        <CardContent className="p-0 sm:p-6">
+        <div className="p-0 sm:p-5">
           {filtered.length === 0 ? (
             <div className="py-12 text-center text-sm text-muted-foreground">
               No share transactions recorded yet.
@@ -318,23 +358,39 @@ export function SharesView() {
                             {formatDate(tx.date)}
                           </TableCell>
                           <TableCell>
-                            <div className="font-medium">
-                              {summary?.member.name ?? "Unknown"}
-                            </div>
-                            <div className="text-xs text-muted-foreground">
-                              {summary?.member.memberCode}
+                            <div className="flex items-center gap-2.5">
+                              <MemberAvatar
+                                name={summary?.member.name ?? "Unknown"}
+                                size="sm"
+                              />
+                              <div>
+                                <div className="font-medium">
+                                  {summary?.member.name ?? "Unknown"}
+                                </div>
+                                <div className="text-xs text-muted-foreground">
+                                  {summary?.member.memberCode}
+                                </div>
+                              </div>
                             </div>
                           </TableCell>
                           <TableCell>
-                            {tx.type === "in" ? (
-                              <Badge variant="success" className="gap-1">
-                                <ArrowDownLeft className="h-3 w-3" /> Deposit
-                              </Badge>
-                            ) : (
-                              <Badge variant="destructive" className="gap-1">
-                                <ArrowUpRight className="h-3 w-3" /> Withdrawal
-                              </Badge>
-                            )}
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              {tx.type === "in" ? (
+                                <Badge variant="success" className="gap-1">
+                                  <ArrowDownLeft className="h-3 w-3" /> Deposit
+                                </Badge>
+                              ) : (
+                                <Badge variant="destructive" className="gap-1">
+                                  <ArrowUpRight className="h-3 w-3" /> Withdrawal
+                                </Badge>
+                              )}
+                              {tx.status === "pending" && (
+                                <Badge variant="warning">Pending</Badge>
+                              )}
+                              {tx.status === "rejected" && (
+                                <Badge variant="destructive">Rejected</Badge>
+                              )}
+                            </div>
                           </TableCell>
                           <TableCell className="text-right font-medium">
                             {tx.type === "in" ? "+" : "-"}
@@ -355,6 +411,44 @@ export function SharesView() {
                           </TableCell>
                           <TableCell className="text-right">
                             <div className="inline-flex items-center gap-1">
+                              {tx.attachmentUrl && (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setViewingReceipt({
+                                      url: tx.attachmentUrl!,
+                                      name: tx.attachmentName || "Share Receipt",
+                                    })
+                                  }
+                                  className="inline-flex h-7 items-center gap-1 rounded-md border px-2 text-xs font-medium text-teal-700 hover:bg-teal-50 cursor-pointer"
+                                >
+                                  <Paperclip className="h-3 w-3" /> Receipt
+                                </button>
+                              )}
+                              {tx.status === "pending" && (
+                                <>
+                                  <Button
+                                    size="sm"
+                                    variant="success"
+                                    onClick={() =>
+                                      updateShareStatus(tx.id, "approved")
+                                    }
+                                    className="h-7 px-2 text-xs"
+                                  >
+                                    <Check className="h-3.5 w-3.5" />
+                                  </Button>
+                                  <Button
+                                    size="sm"
+                                    variant="outline"
+                                    onClick={() =>
+                                      updateShareStatus(tx.id, "rejected")
+                                    }
+                                    className="h-7 px-2 text-xs text-rose-700"
+                                  >
+                                    <X className="h-3.5 w-3.5" />
+                                  </Button>
+                                </>
+                              )}
                               <Button
                                 size="icon"
                                 variant="ghost"
@@ -449,7 +543,7 @@ export function SharesView() {
               </div>
             </>
           )}
-        </CardContent>
+        </div>
       </Card>
 
       {/* Add / Edit Share Dialog */}
@@ -560,6 +654,11 @@ export function SharesView() {
           </div>
         </form>
       </Dialog>
+
+      <ReceiptDialog
+        attachment={viewingReceipt}
+        onClose={() => setViewingReceipt(null)}
+      />
     </div>
   );
 }

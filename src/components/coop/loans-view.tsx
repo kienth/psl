@@ -11,11 +11,14 @@ import {
   ArrowDownLeft,
   ArrowUpRight,
   Clock,
+  HandCoins,
+  CheckCircle2,
+  Paperclip,
 } from "lucide-react";
 import { useCoop } from "@/context/coop-context";
 import { LoanStatus, LoanTransaction, LoanTxType } from "@/types/coop";
 import { formatCurrency, formatDate, todayISO } from "@/lib/utils";
-import { Card, CardContent } from "@/components/ui/card";
+import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -23,6 +26,11 @@ import { Select } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { Dialog } from "@/components/ui/dialog";
+import { MemberAvatar } from "@/components/ui/avatar";
+import {
+  ReceiptAttachment,
+  ReceiptDialog,
+} from "@/components/coop/receipt-dialog";
 import {
   Table,
   TableBody,
@@ -35,7 +43,16 @@ import {
 type SubTab = "pending" | "all" | "loans" | "repayments";
 
 function statusBadge(status: LoanStatus, type: LoanTxType) {
+  if (type === "interest") {
+    return <Badge variant="info">Interest</Badge>;
+  }
   if (type === "repayment") {
+    if (status === "pending") {
+      return <Badge variant="warning">Repayment (Pending)</Badge>;
+    }
+    if (status === "rejected") {
+      return <Badge variant="destructive">Repayment (Rejected)</Badge>;
+    }
     return <Badge variant="info">Repayment</Badge>;
   }
   switch (status) {
@@ -68,6 +85,8 @@ export function LoansView() {
 
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editing, setEditing] = useState<LoanTransaction | null>(null);
+  const [viewingReceipt, setViewingReceipt] =
+    useState<ReceiptAttachment | null>(null);
 
   const [memberId, setMemberId] = useState("");
   const [type, setType] = useState<LoanTxType>("loan");
@@ -84,9 +103,7 @@ export function LoansView() {
   );
 
   const pendingCount = useMemo(
-    () =>
-      data.loans.filter((l) => l.type === "loan" && l.status === "pending")
-        .length,
+    () => data.loans.filter((l) => l.status === "pending").length,
     [data.loans]
   );
 
@@ -94,9 +111,10 @@ export function LoansView() {
     return [...data.loans]
       .sort((a, b) => b.date.localeCompare(a.date))
       .filter((tx) => {
+        if (tx.type === "interest") return false; // shown in the member ledger only
         if (memberFilter !== "all" && tx.memberId !== memberFilter) return false;
         if (subTab === "pending") {
-          return tx.type === "loan" && tx.status === "pending";
+          return tx.status === "pending";
         }
         if (subTab === "loans") return tx.type === "loan";
         if (subTab === "repayments") return tx.type === "repayment";
@@ -176,7 +194,7 @@ export function LoansView() {
 
     if (editing) {
       updateLoanTx({
-        id: editing.id,
+        ...editing,
         memberId,
         type,
         amount: numAmount,
@@ -239,36 +257,74 @@ export function LoansView() {
       </div>
 
       {/* Summary Strip */}
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-        <Card>
-          <CardContent className="p-4">
-            <div className="text-xs font-medium text-muted-foreground">
-              Pending Approval
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+        <Card
+          className={`animate-card-enter hover:-translate-y-0.5 hover:shadow-md ${
+            stats.pendingLoansCount > 0 ? "border-amber-200 bg-amber-50/30" : ""
+          }`}
+          style={{ animationDelay: "40ms" }}
+        >
+          <div className="p-5 flex items-start justify-between gap-3">
+            <div className="space-y-1 min-w-0">
+              <div className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                Pending Approval
+              </div>
+              <div className="text-2xl font-bold tracking-tight text-amber-700">
+                {formatCurrency(stats.pendingLoansAmount, sym)}
+              </div>
+              <div className="text-xs text-muted-foreground">
+                {stats.pendingLoansCount} request
+                {stats.pendingLoansCount === 1 ? "" : "s"} awaiting review
+              </div>
             </div>
-            <div className="mt-1 text-xl font-bold text-amber-700">
-              {stats.pendingLoansCount} ({formatCurrency(stats.pendingLoansAmount, sym)})
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-100/80 text-amber-700">
+              <Clock className="h-5 w-5" />
             </div>
-          </CardContent>
+          </div>
         </Card>
-        <Card>
-          <CardContent className="p-4">
-            <div className="text-xs font-medium text-muted-foreground">
-              Active Unpaid Loans
+
+        <Card
+          className="animate-card-enter hover:-translate-y-0.5 hover:shadow-md"
+          style={{ animationDelay: "90ms" }}
+        >
+          <div className="p-5 flex items-start justify-between gap-3">
+            <div className="space-y-1 min-w-0">
+              <div className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                Active Unpaid Loans
+              </div>
+              <div className="text-2xl font-bold tracking-tight text-foreground">
+                {formatCurrency(stats.activeLoansOutstanding, sym)}
+              </div>
+              <div className="text-xs text-muted-foreground">
+                of {formatCurrency(stats.totalLoansDisbursed, sym)} disbursed
+              </div>
             </div>
-            <div className="mt-1 text-xl font-bold">
-              {formatCurrency(stats.activeLoansOutstanding, sym)}
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-slate-700">
+              <HandCoins className="h-5 w-5" />
             </div>
-          </CardContent>
+          </div>
         </Card>
-        <Card>
-          <CardContent className="p-4">
-            <div className="text-xs font-medium text-muted-foreground">
-              Total Repayments Collected
+
+        <Card
+          className="animate-card-enter hover:-translate-y-0.5 hover:shadow-md"
+          style={{ animationDelay: "140ms" }}
+        >
+          <div className="p-5 flex items-start justify-between gap-3">
+            <div className="space-y-1 min-w-0">
+              <div className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                Repayments Collected
+              </div>
+              <div className="text-2xl font-bold tracking-tight text-emerald-700">
+                {formatCurrency(stats.totalRepayments, sym)}
+              </div>
+              <div className="text-xs text-muted-foreground">
+                Total paid back to co-op
+              </div>
             </div>
-            <div className="mt-1 text-xl font-bold text-emerald-700">
-              {formatCurrency(stats.totalRepayments, sym)}
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600">
+              <CheckCircle2 className="h-5 w-5" />
             </div>
-          </CardContent>
+          </div>
         </Card>
       </div>
 
@@ -326,7 +382,7 @@ export function LoansView() {
 
       {/* Records List */}
       <Card>
-        <CardContent className="p-0 sm:p-6">
+        <div className="p-0 sm:p-5">
           {filtered.length === 0 ? (
             <div className="py-12 text-center text-sm text-muted-foreground">
               {subTab === "pending"
@@ -362,11 +418,19 @@ export function LoansView() {
                             )}
                           </TableCell>
                           <TableCell>
-                            <div className="font-medium">
-                              {summary?.member.name ?? "Unknown"}
-                            </div>
-                            <div className="text-xs text-muted-foreground">
-                              Cap: {formatCurrency(summary?.maxLoanLimit ?? 0, sym)}
+                            <div className="flex items-center gap-2.5">
+                              <MemberAvatar
+                                name={summary?.member.name ?? "Unknown"}
+                                size="sm"
+                              />
+                              <div>
+                                <div className="font-medium">
+                                  {summary?.member.name ?? "Unknown"}
+                                </div>
+                                <div className="text-xs text-muted-foreground">
+                                  Cap: {formatCurrency(summary?.maxLoanLimit ?? 0, sym)}
+                                </div>
+                              </div>
                             </div>
                           </TableCell>
                           <TableCell>
@@ -394,17 +458,39 @@ export function LoansView() {
                           </TableCell>
                           <TableCell className="text-right">
                             <div className="inline-flex items-center gap-1">
-                              {tx.type === "loan" && tx.status === "pending" && (
+                              {tx.attachmentUrl && (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setViewingReceipt({
+                                      url: tx.attachmentUrl!,
+                                      name: tx.attachmentName || "Loan Receipt",
+                                    })
+                                  }
+                                  className="inline-flex h-7 items-center gap-1 rounded-md border px-2 text-xs font-medium text-teal-700 hover:bg-teal-50 cursor-pointer"
+                                >
+                                  <Paperclip className="h-3 w-3" /> Receipt
+                                </button>
+                              )}
+                              {tx.status === "pending" && (
                                 <>
                                   <Button
                                     size="sm"
                                     variant="success"
                                     onClick={() =>
-                                      updateLoanStatus(tx.id, "approved")
+                                      updateLoanStatus(
+                                        tx.id,
+                                        tx.type === "repayment"
+                                          ? "paid"
+                                          : "approved"
+                                      )
                                     }
                                     className="h-7 px-2 text-xs"
                                   >
-                                    <Check className="h-3.5 w-3.5" /> Approve
+                                    <Check className="h-3.5 w-3.5" />{" "}
+                                    {tx.type === "repayment"
+                                      ? "Confirm"
+                                      : "Approve"}
                                   </Button>
                                   <Button
                                     size="sm"
@@ -535,7 +621,7 @@ export function LoansView() {
               </div>
             </>
           )}
-        </CardContent>
+        </div>
       </Card>
 
       {/* Add / Edit Loan or Repayment Dialog */}
@@ -749,6 +835,11 @@ export function LoansView() {
           </div>
         </form>
       </Dialog>
+
+      <ReceiptDialog
+        attachment={viewingReceipt}
+        onClose={() => setViewingReceipt(null)}
+      />
     </div>
   );
 }

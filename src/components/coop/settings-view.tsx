@@ -42,6 +42,15 @@ export function SettingsView() {
     String(Math.round(data.settings.maxLoanMultiplier * 100))
   );
   const [fiscalYear, setFiscalYear] = useState(String(data.settings.fiscalYear));
+  const [interestRate, setInterestRate] = useState(
+    String(data.settings.monthlyInterestRate ?? 3)
+  );
+  const [adminFeeRate, setAdminFeeRate] = useState(
+    String(data.settings.adminFeeRate ?? 1)
+  );
+  const [loanDueLabel, setLoanDueLabel] = useState(
+    data.settings.loanDueDayLabel || "Every 4th of the Month"
+  );
   const [appsScriptUrl, setAppsScriptUrl] = useState(
     data.settings.appsScriptUrl
   );
@@ -52,6 +61,9 @@ export function SettingsView() {
     setShareValue(String(data.settings.shareValue));
     setMaxLoanPct(String(Math.round(data.settings.maxLoanMultiplier * 100)));
     setFiscalYear(String(data.settings.fiscalYear));
+    setInterestRate(String(data.settings.monthlyInterestRate ?? 3));
+    setAdminFeeRate(String(data.settings.adminFeeRate ?? 1));
+    setLoanDueLabel(data.settings.loanDueDayLabel || "Every 4th of the Month");
     setAppsScriptUrl(data.settings.appsScriptUrl);
   }, [data.settings]);
 
@@ -60,6 +72,8 @@ export function SettingsView() {
     const parsedShare = Math.max(1, Number(shareValue) || 500);
     const parsedMult = Math.max(10, Number(maxLoanPct) || 100) / 100;
     const parsedYear = Math.max(2020, Math.floor(Number(fiscalYear) || 2026));
+    const parsedInterest = Math.max(0, Number(interestRate) || 0);
+    const parsedAdminFee = Math.max(0, Number(adminFeeRate) || 0);
 
     updateSettings({
       coopName: coopName.trim() || "PSL Cooperative",
@@ -67,6 +81,9 @@ export function SettingsView() {
       shareValue: parsedShare,
       maxLoanMultiplier: parsedMult,
       fiscalYear: parsedYear,
+      monthlyInterestRate: parsedInterest,
+      adminFeeRate: parsedAdminFee,
+      loanDueDayLabel: loanDueLabel.trim() || "Every 4th of the Month",
       appsScriptUrl: appsScriptUrl.trim(),
     });
   };
@@ -86,7 +103,7 @@ export function SettingsView() {
   const handleReset = () => {
     if (
       window.confirm(
-        "Reset all local data back to the default sample cooperative data?"
+        "Load the 2026 real cooperative dataset (14 members, ₱246,000 shares, ₱55,447.19 loan balances) into local state? Your Apps Script URL will be kept so you can Push to Sheet."
       )
     ) {
       resetDemoData();
@@ -94,7 +111,7 @@ export function SettingsView() {
   };
 
   return (
-    <div className="space-y-6 max-w-3xl">
+    <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-bold tracking-tight">Settings</h1>
         <p className="text-sm text-muted-foreground">
@@ -175,6 +192,42 @@ export function SettingsView() {
                   value={fiscalYear}
                   onChange={(e) => setFiscalYear(e.target.value)}
                   required
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+              <div className="space-y-1.5">
+                <Label htmlFor="set-interest">Loan Interest Rate (%)</Label>
+                <Input
+                  id="set-interest"
+                  type="number"
+                  min={0}
+                  max={100}
+                  step="0.5"
+                  value={interestRate}
+                  onChange={(e) => setInterestRate(e.target.value)}
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="set-admin-fee">Admin Fee (% of Loan)</Label>
+                <Input
+                  id="set-admin-fee"
+                  type="number"
+                  min={0}
+                  max={50}
+                  step="0.25"
+                  value={adminFeeRate}
+                  onChange={(e) => setAdminFeeRate(e.target.value)}
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="set-due-label">Loan Due Date Label</Label>
+                <Input
+                  id="set-due-label"
+                  value={loanDueLabel}
+                  onChange={(e) => setLoanDueLabel(e.target.value)}
+                  placeholder="Every 4th of the Month"
                 />
               </div>
             </div>
@@ -302,7 +355,7 @@ export function SettingsView() {
             onClick={handleReset}
             className="text-rose-700 hover:bg-rose-50"
           >
-            <RotateCcw className="h-4 w-4" /> Reset Sample Data
+            <RotateCcw className="h-4 w-4" /> Load 2026 Real Data
           </Button>
         </CardContent>
       </Card>

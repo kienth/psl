@@ -48,10 +48,16 @@ export function resetLocalData(): CoopData {
 
 function toYmd(val: unknown): string {
   if (!val) return "";
-  const str = String(val);
-  if (/^\d{4}-\d{2}-\d{2}/.test(str)) return str.slice(0, 10);
+  const str = String(val).trim();
+  // Plain calendar date (what the app writes) — keep as-is.
+  if (/^\d{4}-\d{2}-\d{2}$/.test(str)) return str;
+  // Google Sheets converts date-like text into real Date cells, which Apps Script
+  // serializes as UTC ISO timestamps (e.g. 2026-01-30T16:00:00.000Z for Jan 31 in
+  // Manila). Parse it and read LOCAL calendar parts so the day doesn't shift.
   const d = new Date(str);
-  if (Number.isNaN(d.getTime())) return str;
+  if (Number.isNaN(d.getTime())) {
+    return /^\d{4}-\d{2}-\d{2}/.test(str) ? str.slice(0, 10) : str;
+  }
   const y = d.getFullYear();
   const m = String(d.getMonth() + 1).padStart(2, "0");
   const day = String(d.getDate()).padStart(2, "0");
@@ -91,6 +97,7 @@ export async function pullFromAppsScript(url: string): Promise<CoopData> {
         phone: String(m.phone ?? ""),
         joinedDate: toYmd(m.joinedDate),
         status: m.status === "inactive" ? ("inactive" as const) : ("active" as const),
+        loanDueLabel: m.loanDueLabel ? String(m.loanDueLabel) : undefined,
       }))
     : [];
 
@@ -103,6 +110,11 @@ export async function pullFromAppsScript(url: string): Promise<CoopData> {
         unitValue: Number(s.unitValue) || 0,
         date: toYmd(s.date),
         notes: String(s.notes ?? ""),
+        status: (["pending", "approved", "rejected"].includes(String(s.status))
+          ? String(s.status)
+          : "approved") as "pending" | "approved" | "rejected",
+        attachmentUrl: s.attachmentUrl ? String(s.attachmentUrl) : undefined,
+        attachmentName: s.attachmentName ? String(s.attachmentName) : undefined,
       }))
     : [];
 
@@ -110,7 +122,12 @@ export async function pullFromAppsScript(url: string): Promise<CoopData> {
     ? json.loans.map((l: Record<string, unknown>) => ({
         id: String(l.id ?? ""),
         memberId: String(l.memberId ?? ""),
-        type: l.type === "repayment" ? ("repayment" as const) : ("loan" as const),
+        type:
+          l.type === "repayment"
+            ? ("repayment" as const)
+            : l.type === "interest"
+            ? ("interest" as const)
+            : ("loan" as const),
         amount: Number(l.amount) || 0,
         status: (["pending", "approved", "rejected", "paid"].includes(String(l.status))
           ? String(l.status)
@@ -118,6 +135,9 @@ export async function pullFromAppsScript(url: string): Promise<CoopData> {
         date: toYmd(l.date),
         dueDate: l.dueDate ? toYmd(l.dueDate) : undefined,
         purpose: String(l.purpose ?? ""),
+        adminFeeNote: l.adminFeeNote ? String(l.adminFeeNote) : undefined,
+        attachmentUrl: l.attachmentUrl ? String(l.attachmentUrl) : undefined,
+        attachmentName: l.attachmentName ? String(l.attachmentName) : undefined,
       }))
     : [];
 
@@ -166,4 +186,106 @@ export async function pushToAppsScript(
   if (json.error) {
     throw new Error(json.error);
   }
+}
+
+/**
+ * Resize and compress an image File on the client before uploading to Google Drive.
+ */
+export async function compressImageFile(
+  file: File,
+  maxDimension = 1280,
+  quality = 0.8
+): Promise<{ base64Data: string; dataUrl: string; mimeType: string; fileName: string }> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error("Failed to read image file."));
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = () => reject(new Error("Invalid image file."));
+      img.onload = () => {
+        let { width, height } = img;
+        if (width > maxDimension || height > maxDimension) {
+          if (width > height) {
+            height = Math.round((height * maxDimension) / width);
+            width = maxDimension;
+          } else {
+            width = Math.round((width * maxDimension) / height);
+            height = maxDimension;
+          }
+        }
+        const canvas = document.createElement("canvas");
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext("2d");
+        if (!ctx) {
+          reject(new Error("Canvas not supported in this browser."));
+          return;
+        }
+        ctx.drawImage(img, 0, 0, width, height);
+        const mimeType = "image/jpeg";
+        const dataUrl = canvas.toDataURL(mimeType, quality);
+        const base64Data = dataUrl.split(",")[1] || "";
+        const baseName = file.name.replace(/\.[^.]+$/, "") || "receipt";
+        resolve({
+          base64Data,
+          dataUrl,
+          mimeType,
+          fileName: `${baseName}.jpg`,
+        });
+      };
+      img.src = String(reader.result);
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
+/**
+ * Upload an image attachment to Google Drive via the deployed Apps Script Web App.
+ * Falls back to a compressed local data URL when running in Local Demo mode.
+ */
+export async function uploadAttachmentToDrive(
+  appsScriptUrl: string,
+  file: File,
+  memberCode: string
+): Promise<{ url: string; fileName: string; storage: "gdrive" | "local" }> {
+  const compressed = await compressImageFile(file);
+  const cleanUrl = appsScriptUrl.trim();
+
+  if (!cleanUrl) {
+    return {
+      url: compressed.dataUrl,
+      fileName: compressed.fileName,
+      storage: "local",
+    };
+  }
+
+  const res = await fetch(cleanUrl, {
+    method: "POST",
+    headers: {
+      "Content-Type": "text/plain;charset=utf-8",
+    },
+    redirect: "follow",
+    body: JSON.stringify({
+      action: "uploadAttachment",
+      fileName: compressed.fileName,
+      mimeType: compressed.mimeType,
+      base64Data: compressed.base64Data,
+      memberCode,
+    }),
+  });
+
+  if (!res.ok) {
+    throw new Error(`HTTP ${res.status}: Failed to upload attachment to Google Drive.`);
+  }
+
+  const json = await res.json();
+  if (json.error) {
+    throw new Error(json.error);
+  }
+
+  return {
+    url: String(json.url),
+    fileName: String(json.fileName || compressed.fileName),
+    storage: "gdrive",
+  };
 }

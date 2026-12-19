@@ -1,11 +1,19 @@
 "use client";
 
 import React, { useMemo, useState } from "react";
-import { Plus, Search, Pencil, Trash2, Mail, Phone } from "lucide-react";
+import {
+  Plus,
+  Search,
+  Pencil,
+  Trash2,
+  Mail,
+  Phone,
+  FileSpreadsheet,
+} from "lucide-react";
 import { useCoop } from "@/context/coop-context";
 import { Member, MemberStatus } from "@/types/coop";
 import { formatCurrency, formatDate, todayISO } from "@/lib/utils";
-import { Card, CardContent } from "@/components/ui/card";
+import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -13,6 +21,8 @@ import { Select } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
 import { Dialog } from "@/components/ui/dialog";
 import { Progress } from "@/components/ui/progress";
+import { MemberAvatar } from "@/components/ui/avatar";
+import { MemberLedgerModal } from "@/components/coop/member-ledger-modal";
 import {
   Table,
   TableBody,
@@ -23,7 +33,7 @@ import {
 } from "@/components/ui/table";
 
 export function MembersView() {
-  const { data, memberSummaries, addMember, updateMember, deleteMember } =
+  const { data, memberSummaries, addMember, updateMember, deleteMember, notify } =
     useCoop();
   const sym = data.settings.currencySymbol;
 
@@ -32,6 +42,7 @@ export function MembersView() {
 
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editing, setEditing] = useState<Member | null>(null);
+  const [ledgerMember, setLedgerMember] = useState<Member | null>(null);
 
   const [memberCode, setMemberCode] = useState("");
   const [name, setName] = useState("");
@@ -88,7 +99,7 @@ export function MembersView() {
     if (!name.trim()) return;
     if (editing) {
       updateMember({
-        id: editing.id,
+        ...editing,
         memberCode: memberCode.trim() || editing.memberCode,
         name: name.trim(),
         email: email.trim(),
@@ -161,7 +172,7 @@ export function MembersView() {
 
       {/* Member List */}
       <Card>
-        <CardContent className="p-0 sm:p-6">
+        <div className="p-0 sm:p-5">
           {filtered.length === 0 ? (
             <div className="py-12 text-center text-sm text-muted-foreground">
               No matching members found.
@@ -187,10 +198,15 @@ export function MembersView() {
                     {filtered.map((s) => (
                       <TableRow key={s.member.id}>
                         <TableCell>
-                          <div className="font-medium">{s.member.name}</div>
-                          <div className="text-xs text-muted-foreground">
-                            {s.member.memberCode} • Joined{" "}
-                            {formatDate(s.member.joinedDate)}
+                          <div className="flex items-center gap-2.5">
+                            <MemberAvatar name={s.member.name} size="sm" />
+                            <div>
+                              <div className="font-medium">{s.member.name}</div>
+                              <div className="text-xs text-muted-foreground">
+                                {s.member.memberCode} • Joined{" "}
+                                {formatDate(s.member.joinedDate)}
+                              </div>
+                            </div>
                           </div>
                         </TableCell>
                         <TableCell>
@@ -227,6 +243,16 @@ export function MembersView() {
                             <Button
                               size="icon"
                               variant="ghost"
+                              onClick={() => setLedgerMember(s.member)}
+                              aria-label="View member ledger sheet"
+                              title="View Ledger Sheet"
+                              className="text-teal-700 hover:bg-teal-50"
+                            >
+                              <FileSpreadsheet className="h-4 w-4" />
+                            </Button>
+                            <Button
+                              size="icon"
+                              variant="ghost"
                               onClick={() => openEdit(s.member)}
                               aria-label="Edit member"
                             >
@@ -254,27 +280,39 @@ export function MembersView() {
                 {filtered.map((s) => (
                   <div key={s.member.id} className="p-4 space-y-3">
                     <div className="flex items-start justify-between gap-2">
-                      <div>
-                        <div className="flex items-center gap-2">
-                          <span className="font-semibold text-sm">
-                            {s.member.name}
-                          </span>
-                          <Badge
-                            variant={
-                              s.member.status === "active"
-                                ? "success"
-                                : "secondary"
-                            }
-                          >
-                            {s.member.status}
-                          </Badge>
-                        </div>
-                        <div className="text-xs text-muted-foreground mt-0.5">
-                          {s.member.memberCode} • Joined{" "}
-                          {formatDate(s.member.joinedDate)}
+                      <div className="flex items-center gap-2.5">
+                        <MemberAvatar name={s.member.name} size="sm" />
+                        <div>
+                          <div className="flex items-center gap-2">
+                            <span className="font-semibold text-sm">
+                              {s.member.name}
+                            </span>
+                            <Badge
+                              variant={
+                                s.member.status === "active"
+                                  ? "success"
+                                  : "secondary"
+                              }
+                            >
+                              {s.member.status}
+                            </Badge>
+                          </div>
+                          <div className="text-xs text-muted-foreground mt-0.5">
+                            {s.member.memberCode} • Joined{" "}
+                            {formatDate(s.member.joinedDate)}
+                          </div>
                         </div>
                       </div>
                       <div className="flex items-center gap-1">
+                        <Button
+                          size="icon"
+                          variant="ghost"
+                          onClick={() => setLedgerMember(s.member)}
+                          className="text-teal-700"
+                          title="View Ledger Sheet"
+                        >
+                          <FileSpreadsheet className="h-4 w-4" />
+                        </Button>
                         <Button
                           size="icon"
                           variant="ghost"
@@ -342,7 +380,7 @@ export function MembersView() {
               </div>
             </>
           )}
-        </CardContent>
+        </div>
       </Card>
 
       {/* Add / Edit Member Dialog */}
@@ -435,6 +473,28 @@ export function MembersView() {
           </div>
         </form>
       </Dialog>
+
+      {/* Enhanced Member Ledger Sheet Modal */}
+      <MemberLedgerModal
+        members={filtered.map((s) => s.member)}
+        activeMember={ledgerMember}
+        onSelectMember={setLedgerMember}
+        shares={data.shares}
+        loans={data.loans}
+        settings={data.settings}
+        onCopyPortalLink={(member) => {
+          if (typeof window === "undefined") return;
+          const basePath = process.env.NEXT_PUBLIC_BASE_PATH || "";
+          const url = new URL(`${basePath}/member/`, window.location.origin);
+          url.searchParams.set("code", member.memberCode);
+          navigator.clipboard
+            .writeText(url.toString())
+            .then(() =>
+              notify(`Copied portal link for ${member.name}`, "success")
+            )
+            .catch(() => notify("Could not copy portal link", "error"));
+        }}
+      />
     </div>
   );
 }
