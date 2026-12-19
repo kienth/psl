@@ -5,6 +5,7 @@ import React, {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   useCallback,
 } from "react";
@@ -44,6 +45,7 @@ interface CoopContextValue {
   memberSummaries: MemberSummary[];
   stats: CoopStats;
   syncing: boolean;
+  dataSource: "local" | "sheets";
   toasts: ToastMessage[];
   dismissToast: (id: string) => void;
   notify: (title: string, variant?: ToastMessage["variant"]) => void;
@@ -77,7 +79,9 @@ export function CoopProvider({ children }: { children: React.ReactNode }) {
   const [data, setData] = useState<CoopData>(DEFAULT_COOP_DATA);
   const [hydrated, setHydrated] = useState(false);
   const [syncing, setSyncing] = useState(false);
+  const [dataSource, setDataSource] = useState<"local" | "sheets">("local");
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
+  const pendingAutoPushRef = useRef(false);
 
   const dismissToast = useCallback((id: string) => {
     setToasts((prev) => prev.filter((t) => t.id !== id));
@@ -98,12 +102,49 @@ export function CoopProvider({ children }: { children: React.ReactNode }) {
     const loaded = loadLocalData();
     setData(loaded);
     setHydrated(true);
+
+    const url = loaded.settings.appsScriptUrl?.trim();
+    if (url) {
+      setSyncing(true);
+      pullFromAppsScript(url)
+        .then((remote) => {
+          pendingAutoPushRef.current = false;
+          setData(remote);
+          setDataSource("sheets");
+        })
+        .catch(() => {
+          // Keep local cache if offline or unreachable
+        })
+        .finally(() => {
+          setSyncing(false);
+        });
+    }
   }, []);
 
   useEffect(() => {
     if (!hydrated) return;
     saveLocalData(data);
-  }, [data, hydrated]);
+
+    const url = data.settings.appsScriptUrl?.trim();
+    if (!url || !pendingAutoPushRef.current) return;
+
+    const timer = setTimeout(() => {
+      pendingAutoPushRef.current = false;
+      setSyncing(true);
+      pushToAppsScript(url, data)
+        .then(() => {
+          setDataSource("sheets");
+        })
+        .catch(() => {
+          notify("Auto-sync to Google Sheets failed. Click Push in Settings.", "error");
+        })
+        .finally(() => {
+          setSyncing(false);
+        });
+    }, 700);
+
+    return () => clearTimeout(timer);
+  }, [data, hydrated, notify]);
 
   const memberSummaries = useMemo(() => computeMemberSummaries(data), [data]);
   const stats = useMemo(
@@ -111,30 +152,35 @@ export function CoopProvider({ children }: { children: React.ReactNode }) {
     [data, memberSummaries]
   );
 
+  const mutateData = useCallback((updater: (prev: CoopData) => CoopData) => {
+    pendingAutoPushRef.current = true;
+    setData(updater);
+  }, []);
+
   // Members CRUD
   const addMember = useCallback(
     (member: Omit<Member, "id">) => {
       const created: Member = { ...member, id: generateId("mem") };
-      setData((prev) => ({ ...prev, members: [...prev.members, created] }));
+      mutateData((prev) => ({ ...prev, members: [...prev.members, created] }));
       notify(`Added member ${created.name}`, "success");
     },
-    [notify]
+    [mutateData, notify]
   );
 
   const updateMember = useCallback(
     (member: Member) => {
-      setData((prev) => ({
+      mutateData((prev) => ({
         ...prev,
         members: prev.members.map((m) => (m.id === member.id ? member : m)),
       }));
       notify(`Updated member ${member.name}`, "success");
     },
-    [notify]
+    [mutateData, notify]
   );
 
   const deleteMember = useCallback(
     (id: string) => {
-      setData((prev) => ({
+      mutateData((prev) => ({
         ...prev,
         members: prev.members.filter((m) => m.id !== id),
         shares: prev.shares.filter((s) => s.memberId !== id),
@@ -142,14 +188,14 @@ export function CoopProvider({ children }: { children: React.ReactNode }) {
       }));
       notify("Member and related records removed", "default");
     },
-    [notify]
+    [mutateData, notify]
   );
 
   // Shares CRUD
   const addShareTx = useCallback(
     (tx: Omit<ShareTransaction, "id">) => {
       const created: ShareTransaction = { ...tx, id: generateId("sh") };
-      setData((prev) => ({ ...prev, shares: [created, ...prev.shares] }));
+      mutateData((prev) => ({ ...prev, shares: [created, ...prev.shares] }));
       notify(
         tx.type === "in"
           ? `Recorded +${tx.shares} share(s) deposit`
@@ -157,36 +203,36 @@ export function CoopProvider({ children }: { children: React.ReactNode }) {
         "success"
       );
     },
-    [notify]
+    [mutateData, notify]
   );
 
   const updateShareTx = useCallback(
     (tx: ShareTransaction) => {
-      setData((prev) => ({
+      mutateData((prev) => ({
         ...prev,
         shares: prev.shares.map((s) => (s.id === tx.id ? tx : s)),
       }));
       notify("Share transaction updated", "success");
     },
-    [notify]
+    [mutateData, notify]
   );
 
   const deleteShareTx = useCallback(
     (id: string) => {
-      setData((prev) => ({
+      mutateData((prev) => ({
         ...prev,
         shares: prev.shares.filter((s) => s.id !== id),
       }));
       notify("Share transaction deleted", "default");
     },
-    [notify]
+    [mutateData, notify]
   );
 
   // Loans CRUD
   const addLoanTx = useCallback(
     (tx: Omit<LoanTransaction, "id">) => {
       const created: LoanTransaction = { ...tx, id: generateId("ln") };
-      setData((prev) => ({ ...prev, loans: [created, ...prev.loans] }));
+      mutateData((prev) => ({ ...prev, loans: [created, ...prev.loans] }));
       notify(
         tx.type === "loan"
           ? "Loan request submitted"
@@ -194,34 +240,34 @@ export function CoopProvider({ children }: { children: React.ReactNode }) {
         "success"
       );
     },
-    [notify]
+    [mutateData, notify]
   );
 
   const updateLoanTx = useCallback(
     (tx: LoanTransaction) => {
-      setData((prev) => ({
+      mutateData((prev) => ({
         ...prev,
         loans: prev.loans.map((l) => (l.id === tx.id ? tx : l)),
       }));
       notify("Loan record updated", "success");
     },
-    [notify]
+    [mutateData, notify]
   );
 
   const deleteLoanTx = useCallback(
     (id: string) => {
-      setData((prev) => ({
+      mutateData((prev) => ({
         ...prev,
         loans: prev.loans.filter((l) => l.id !== id),
       }));
       notify("Loan record deleted", "default");
     },
-    [notify]
+    [mutateData, notify]
   );
 
   const updateLoanStatus = useCallback(
     (id: string, status: LoanStatus) => {
-      setData((prev) => ({
+      mutateData((prev) => ({
         ...prev,
         loans: prev.loans.map((l) => (l.id === id ? { ...l, status } : l)),
       }));
@@ -233,21 +279,23 @@ export function CoopProvider({ children }: { children: React.ReactNode }) {
           : `Loan marked as ${status}`;
       notify(label, status === "rejected" ? "default" : "success");
     },
-    [notify]
+    [mutateData, notify]
   );
 
   // Settings & Sync
   const updateSettings = useCallback(
     (settings: CoopSettings) => {
-      setData((prev) => ({ ...prev, settings }));
+      mutateData((prev) => ({ ...prev, settings }));
       notify("Cooperative settings saved", "success");
     },
-    [notify]
+    [mutateData, notify]
   );
 
   const resetDemoData = useCallback(() => {
+    pendingAutoPushRef.current = false;
     const fresh = resetLocalData();
     setData(fresh);
+    setDataSource("local");
     notify("Reset to sample cooperative data", "default");
   }, [notify]);
 
@@ -261,11 +309,13 @@ export function CoopProvider({ children }: { children: React.ReactNode }) {
       setSyncing(true);
       try {
         await pushToAppsScript(targetUrl, data);
+        pendingAutoPushRef.current = false;
         setData((prev) => ({
           ...prev,
           settings: { ...prev.settings, appsScriptUrl: targetUrl },
           lastSyncedAt: new Date().toISOString(),
         }));
+        setDataSource("sheets");
         notify("Synced data to Google Sheets", "success");
       } catch (err) {
         notify(
@@ -289,7 +339,9 @@ export function CoopProvider({ children }: { children: React.ReactNode }) {
       setSyncing(true);
       try {
         const remote = await pullFromAppsScript(targetUrl);
+        pendingAutoPushRef.current = false;
         setData(remote);
+        setDataSource("sheets");
         notify("Loaded latest data from Google Sheets", "success");
       } catch (err) {
         notify(
@@ -311,6 +363,7 @@ export function CoopProvider({ children }: { children: React.ReactNode }) {
         memberSummaries,
         stats,
         syncing,
+        dataSource,
         toasts,
         dismissToast,
         notify,

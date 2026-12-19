@@ -33,3 +33,8 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# clasp (Google Apps Script local credentials & script ID)
+.clasprc.json
+apps-script/.clasp.json
+

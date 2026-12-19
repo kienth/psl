@@ -24,7 +24,7 @@ import { Button } from "@/components/ui/button";
 type NavTab = "dashboard" | "members" | "shares" | "loans" | "settings";
 
 export function AppShell() {
-  const { data, stats, syncing, syncPush, toasts, dismissToast } = useCoop();
+  const { data, stats, syncing, dataSource, syncPull, toasts, dismissToast } = useCoop();
   const [activeTab, setActiveTab] = useState<NavTab>("dashboard");
 
   const navItems: {
@@ -105,12 +105,12 @@ export function AppShell() {
               {hasSheet ? (
                 <>
                   <Cloud className="h-3.5 w-3.5 text-emerald-600" />
-                  Google Sheets
+                  {dataSource === "sheets" ? "Live: Sheets" : "Sheets (Cached)"}
                 </>
               ) : (
                 <>
                   <HardDrive className="h-3.5 w-3.5" />
-                  Local Storage
+                  Local Demo
                 </>
               )}
             </span>
@@ -119,13 +119,14 @@ export function AppShell() {
                 size="sm"
                 variant="ghost"
                 disabled={syncing}
-                onClick={() => syncPush()}
+                onClick={() => syncPull()}
                 className="h-6 px-2 text-xs"
+                title="Pull latest data from Google Sheets"
               >
                 <RefreshCw
                   className={`h-3 w-3 ${syncing ? "animate-spin" : ""}`}
                 />
-                Sync
+                Refresh
               </Button>
             )}
           </div>
@@ -158,13 +159,13 @@ export function AppShell() {
               size="sm"
               variant="outline"
               disabled={syncing}
-              onClick={() => syncPush()}
+              onClick={() => syncPull()}
               className="h-8 px-2.5 text-xs"
             >
               <RefreshCw
                 className={`h-3.5 w-3.5 ${syncing ? "animate-spin" : ""}`}
               />
-              Sync
+              {dataSource === "sheets" ? "Live" : "Refresh"}
             </Button>
           ) : (
             <span className="inline-flex items-center gap-1 rounded-full bg-muted px-2.5 py-1 text-[11px] font-medium text-muted-foreground">
