@@ -1,0 +1,342 @@
+"use client";
+
+import React, {
+  createContext,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+  useCallback,
+} from "react";
+import {
+  CoopData,
+  CoopSettings,
+  CoopStats,
+  LoanStatus,
+  LoanTransaction,
+  Member,
+  MemberSummary,
+  ShareTransaction,
+} from "@/types/coop";
+import {
+  computeCoopStats,
+  computeMemberSummaries,
+} from "@/lib/coop-calculations";
+import { DEFAULT_COOP_DATA } from "@/lib/seed-data";
+import {
+  loadLocalData,
+  pullFromAppsScript,
+  pushToAppsScript,
+  resetLocalData,
+  saveLocalData,
+} from "@/lib/storage";
+import { generateId } from "@/lib/utils";
+
+export interface ToastMessage {
+  id: string;
+  title: string;
+  variant?: "default" | "success" | "error";
+}
+
+interface CoopContextValue {
+  data: CoopData;
+  hydrated: boolean;
+  memberSummaries: MemberSummary[];
+  stats: CoopStats;
+  syncing: boolean;
+  toasts: ToastMessage[];
+  dismissToast: (id: string) => void;
+  notify: (title: string, variant?: ToastMessage["variant"]) => void;
+
+  // Members CRUD
+  addMember: (member: Omit<Member, "id">) => void;
+  updateMember: (member: Member) => void;
+  deleteMember: (id: string) => void;
+
+  // Shares CRUD
+  addShareTx: (tx: Omit<ShareTransaction, "id">) => void;
+  updateShareTx: (tx: ShareTransaction) => void;
+  deleteShareTx: (id: string) => void;
+
+  // Loans CRUD
+  addLoanTx: (tx: Omit<LoanTransaction, "id">) => void;
+  updateLoanTx: (tx: LoanTransaction) => void;
+  deleteLoanTx: (id: string) => void;
+  updateLoanStatus: (id: string, status: LoanStatus) => void;
+
+  // Settings & Sync
+  updateSettings: (settings: CoopSettings) => void;
+  resetDemoData: () => void;
+  syncPush: (urlOverride?: string) => Promise<void>;
+  syncPull: (urlOverride?: string) => Promise<void>;
+}
+
+const CoopContext = createContext<CoopContextValue | null>(null);
+
+export function CoopProvider({ children }: { children: React.ReactNode }) {
+  const [data, setData] = useState<CoopData>(DEFAULT_COOP_DATA);
+  const [hydrated, setHydrated] = useState(false);
+  const [syncing, setSyncing] = useState(false);
+  const [toasts, setToasts] = useState<ToastMessage[]>([]);
+
+  const dismissToast = useCallback((id: string) => {
+    setToasts((prev) => prev.filter((t) => t.id !== id));
+  }, []);
+
+  const notify = useCallback(
+    (title: string, variant: ToastMessage["variant"] = "default") => {
+      const id = generateId("toast");
+      setToasts((prev) => [...prev.slice(-2), { id, title, variant }]);
+      setTimeout(() => {
+        setToasts((prev) => prev.filter((t) => t.id !== id));
+      }, 3200);
+    },
+    []
+  );
+
+  useEffect(() => {
+    const loaded = loadLocalData();
+    setData(loaded);
+    setHydrated(true);
+  }, []);
+
+  useEffect(() => {
+    if (!hydrated) return;
+    saveLocalData(data);
+  }, [data, hydrated]);
+
+  const memberSummaries = useMemo(() => computeMemberSummaries(data), [data]);
+  const stats = useMemo(
+    () => computeCoopStats(data, memberSummaries),
+    [data, memberSummaries]
+  );
+
+  // Members CRUD
+  const addMember = useCallback(
+    (member: Omit<Member, "id">) => {
+      const created: Member = { ...member, id: generateId("mem") };
+      setData((prev) => ({ ...prev, members: [...prev.members, created] }));
+      notify(`Added member ${created.name}`, "success");
+    },
+    [notify]
+  );
+
+  const updateMember = useCallback(
+    (member: Member) => {
+      setData((prev) => ({
+        ...prev,
+        members: prev.members.map((m) => (m.id === member.id ? member : m)),
+      }));
+      notify(`Updated member ${member.name}`, "success");
+    },
+    [notify]
+  );
+
+  const deleteMember = useCallback(
+    (id: string) => {
+      setData((prev) => ({
+        ...prev,
+        members: prev.members.filter((m) => m.id !== id),
+        shares: prev.shares.filter((s) => s.memberId !== id),
+        loans: prev.loans.filter((l) => l.memberId !== id),
+      }));
+      notify("Member and related records removed", "default");
+    },
+    [notify]
+  );
+
+  // Shares CRUD
+  const addShareTx = useCallback(
+    (tx: Omit<ShareTransaction, "id">) => {
+      const created: ShareTransaction = { ...tx, id: generateId("sh") };
+      setData((prev) => ({ ...prev, shares: [created, ...prev.shares] }));
+      notify(
+        tx.type === "in"
+          ? `Recorded +${tx.shares} share(s) deposit`
+          : `Recorded -${tx.shares} share(s) withdrawal`,
+        "success"
+      );
+    },
+    [notify]
+  );
+
+  const updateShareTx = useCallback(
+    (tx: ShareTransaction) => {
+      setData((prev) => ({
+        ...prev,
+        shares: prev.shares.map((s) => (s.id === tx.id ? tx : s)),
+      }));
+      notify("Share transaction updated", "success");
+    },
+    [notify]
+  );
+
+  const deleteShareTx = useCallback(
+    (id: string) => {
+      setData((prev) => ({
+        ...prev,
+        shares: prev.shares.filter((s) => s.id !== id),
+      }));
+      notify("Share transaction deleted", "default");
+    },
+    [notify]
+  );
+
+  // Loans CRUD
+  const addLoanTx = useCallback(
+    (tx: Omit<LoanTransaction, "id">) => {
+      const created: LoanTransaction = { ...tx, id: generateId("ln") };
+      setData((prev) => ({ ...prev, loans: [created, ...prev.loans] }));
+      notify(
+        tx.type === "loan"
+          ? "Loan request submitted"
+          : "Loan repayment recorded",
+        "success"
+      );
+    },
+    [notify]
+  );
+
+  const updateLoanTx = useCallback(
+    (tx: LoanTransaction) => {
+      setData((prev) => ({
+        ...prev,
+        loans: prev.loans.map((l) => (l.id === tx.id ? tx : l)),
+      }));
+      notify("Loan record updated", "success");
+    },
+    [notify]
+  );
+
+  const deleteLoanTx = useCallback(
+    (id: string) => {
+      setData((prev) => ({
+        ...prev,
+        loans: prev.loans.filter((l) => l.id !== id),
+      }));
+      notify("Loan record deleted", "default");
+    },
+    [notify]
+  );
+
+  const updateLoanStatus = useCallback(
+    (id: string, status: LoanStatus) => {
+      setData((prev) => ({
+        ...prev,
+        loans: prev.loans.map((l) => (l.id === id ? { ...l, status } : l)),
+      }));
+      const label =
+        status === "approved"
+          ? "Loan request approved"
+          : status === "rejected"
+          ? "Loan request rejected"
+          : `Loan marked as ${status}`;
+      notify(label, status === "rejected" ? "default" : "success");
+    },
+    [notify]
+  );
+
+  // Settings & Sync
+  const updateSettings = useCallback(
+    (settings: CoopSettings) => {
+      setData((prev) => ({ ...prev, settings }));
+      notify("Cooperative settings saved", "success");
+    },
+    [notify]
+  );
+
+  const resetDemoData = useCallback(() => {
+    const fresh = resetLocalData();
+    setData(fresh);
+    notify("Reset to sample cooperative data", "default");
+  }, [notify]);
+
+  const syncPush = useCallback(
+    async (urlOverride?: string) => {
+      const targetUrl = (urlOverride ?? data.settings.appsScriptUrl).trim();
+      if (!targetUrl) {
+        notify("Add a Google Apps Script Web App URL in Settings first", "error");
+        return;
+      }
+      setSyncing(true);
+      try {
+        await pushToAppsScript(targetUrl, data);
+        setData((prev) => ({
+          ...prev,
+          settings: { ...prev.settings, appsScriptUrl: targetUrl },
+          lastSyncedAt: new Date().toISOString(),
+        }));
+        notify("Synced data to Google Sheets", "success");
+      } catch (err) {
+        notify(
+          err instanceof Error ? err.message : "Failed to push to Google Sheets",
+          "error"
+        );
+      } finally {
+        setSyncing(false);
+      }
+    },
+    [data, notify]
+  );
+
+  const syncPull = useCallback(
+    async (urlOverride?: string) => {
+      const targetUrl = (urlOverride ?? data.settings.appsScriptUrl).trim();
+      if (!targetUrl) {
+        notify("Add a Google Apps Script Web App URL in Settings first", "error");
+        return;
+      }
+      setSyncing(true);
+      try {
+        const remote = await pullFromAppsScript(targetUrl);
+        setData(remote);
+        notify("Loaded latest data from Google Sheets", "success");
+      } catch (err) {
+        notify(
+          err instanceof Error ? err.message : "Failed to pull from Google Sheets",
+          "error"
+        );
+      } finally {
+        setSyncing(false);
+      }
+    },
+    [data.settings.appsScriptUrl, notify]
+  );
+
+  return (
+    <CoopContext.Provider
+      value={{
+        data,
+        hydrated,
+        memberSummaries,
+        stats,
+        syncing,
+        toasts,
+        dismissToast,
+        notify,
+        addMember,
+        updateMember,
+        deleteMember,
+        addShareTx,
+        updateShareTx,
+        deleteShareTx,
+        addLoanTx,
+        updateLoanTx,
+        deleteLoanTx,
+        updateLoanStatus,
+        updateSettings,
+        resetDemoData,
+        syncPush,
+        syncPull,
+      }}
+    >
+      {children}
+    </CoopContext.Provider>
+  );
+}
+
+export function useCoop() {
+  const ctx = useContext(CoopContext);
+  if (!ctx) throw new Error("useCoop must be used within CoopProvider");
+  return ctx;
+}
