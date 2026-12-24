@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   Coins,
   HandCoins,
@@ -22,13 +22,17 @@ import {
   Mail,
   Loader2,
   ArrowRight,
+  ArrowLeft,
   Lock,
+  KeyRound,
+  RefreshCw,
 } from "lucide-react";
 import { useCoop } from "@/context/coop-context";
 import {
-  authenticateMemberByEmail,
   clearMemberAuth,
-  saveMemberAuthEmail,
+  requestMemberLoginPin,
+  saveMemberSession,
+  verifyMemberLoginPin,
 } from "@/lib/member-auth";
 import { uploadAttachmentToDrive } from "@/lib/storage";
 import { formatCurrency, formatHumanTimestamp, todayISO } from "@/lib/utils";
@@ -90,11 +94,35 @@ export function MemberPortalView({
   const shareValue = data.settings.shareValue;
   const yearEnd = `${data.settings.fiscalYear}-12-31`;
 
-  // Login gate state (Email Authentication)
+  // 2-Step Login Gate State (Email + 6-Digit PIN Verification)
+  const [authStep, setAuthStep] = useState<"email" | "pin">("email");
   const [emailInput, setEmailInput] = useState("");
+  const [maskedEmail, setMaskedEmail] = useState("");
+  const [pinDigits, setPinDigits] = useState<string[]>(["", "", "", "", "", ""]);
+  const [rememberDevice, setRememberDevice] = useState(true);
+  const [demoPinHint, setDemoPinHint] = useState<string | null>(null);
+  const [resendCooldown, setResendCooldown] = useState(0);
   const [loginError, setLoginError] = useState("");
   const [loginErrorKey, setLoginErrorKey] = useState(0);
   const [authenticating, setAuthenticating] = useState(false);
+  const pinInputRefs = useRef<(HTMLInputElement | null)[]>([]);
+
+  useEffect(() => {
+    if (resendCooldown <= 0) return;
+    const timer = setInterval(() => {
+      setResendCooldown((prev) => (prev <= 1 ? 0 : prev - 1));
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [resendCooldown]);
+
+  useEffect(() => {
+    if (authStep === "pin") {
+      const t = setTimeout(() => {
+        pinInputRefs.current[0]?.focus();
+      }, 80);
+      return () => clearTimeout(t);
+    }
+  }, [authStep]);
 
   // Cash history filters
   const [flowFilter, setFlowFilter] = useState<"all" | "in" | "out" | "pending">(
@@ -191,31 +219,168 @@ export function MemberPortalView({
     [cashHistory]
   );
 
-  const handleEmailLogin = (e: React.FormEvent) => {
-    e.preventDefault();
+  const triggerLoginError = (msg: string) => {
+    setLoginError(msg);
+    setLoginErrorKey((k) => k + 1);
+  };
+
+  const handleRequestPin = async (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
     setLoginError("");
     setAuthenticating(true);
 
-    setTimeout(() => {
-      const result = authenticateMemberByEmail(data.members, emailInput);
-      if (!result.ok) {
-        setLoginError(result.error);
-        setLoginErrorKey((k) => k + 1);
-        setAuthenticating(false);
-        return;
-      }
+    const result = await requestMemberLoginPin({
+      appsScriptUrl: data.settings.appsScriptUrl,
+      members: data.members,
+      email: emailInput,
+    });
 
-      saveMemberAuthEmail(result.member.email);
-      onSelectMember(result.member.id);
-      setEmailInput("");
-      setAuthenticating(false);
-      notify(`Welcome back, ${result.member.name}`, "success");
-    }, 220);
+    setAuthenticating(false);
+
+    if (!result.ok) {
+      if (result.retryAfterSeconds) {
+        setResendCooldown(result.retryAfterSeconds);
+      }
+      triggerLoginError(result.error);
+      return;
+    }
+
+    setMaskedEmail(result.maskedEmail);
+    setResendCooldown(result.cooldownSeconds);
+    setDemoPinHint(result.demoPin ?? null);
+    setPinDigits(["", "", "", "", "", ""]);
+    setAuthStep("pin");
+    notify(
+      result.demoPin
+        ? "Demo verification PIN generated"
+        : `6-digit PIN sent to ${result.maskedEmail}`,
+      "success"
+    );
+  };
+
+  const verifyPinCode = async (code: string) => {
+    setLoginError("");
+    setAuthenticating(true);
+
+    const result = await verifyMemberLoginPin({
+      appsScriptUrl: data.settings.appsScriptUrl,
+      members: data.members,
+      email: emailInput,
+      pin: code,
+    });
+
+    setAuthenticating(false);
+
+    if (!result.ok) {
+      triggerLoginError(result.error);
+      setPinDigits(["", "", "", "", "", ""]);
+      setTimeout(() => pinInputRefs.current[0]?.focus(), 50);
+      return;
+    }
+
+    saveMemberSession(result.member.email, result.member.id, rememberDevice);
+    onSelectMember(result.member.id);
+    setEmailInput("");
+    setPinDigits(["", "", "", "", "", ""]);
+    setDemoPinHint(null);
+    setAuthStep("email");
+    notify(`Welcome back, ${result.member.name}`, "success");
+  };
+
+  const handleVerifySubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const code = pinDigits.join("");
+    if (code.length !== 6) {
+      triggerLoginError("Please enter all 6 digits of your verification PIN.");
+      return;
+    }
+    void verifyPinCode(code);
+  };
+
+  const handlePinDigitChange = (index: number, rawValue: string) => {
+    const digitsOnly = rawValue.replace(/\D/g, "");
+    if (!digitsOnly) {
+      const next = [...pinDigits];
+      next[index] = "";
+      setPinDigits(next);
+      return;
+    }
+
+    // Handle paste or autofill of multiple digits inside a single box
+    if (digitsOnly.length > 1) {
+      const next = [...pinDigits];
+      for (let i = 0; i < digitsOnly.length && index + i < 6; i++) {
+        next[index + i] = digitsOnly[i];
+      }
+      setPinDigits(next);
+      const nextFocus = Math.min(5, index + digitsOnly.length);
+      pinInputRefs.current[nextFocus]?.focus();
+      const joined = next.join("");
+      if (joined.length === 6 && !authenticating) {
+        void verifyPinCode(joined);
+      }
+      return;
+    }
+
+    const next = [...pinDigits];
+    next[index] = digitsOnly;
+    setPinDigits(next);
+    if (index < 5) {
+      pinInputRefs.current[index + 1]?.focus();
+    }
+    const joined = next.join("");
+    if (joined.length === 6 && !authenticating) {
+      void verifyPinCode(joined);
+    }
+  };
+
+  const handlePinKeyDown = (
+    index: number,
+    e: React.KeyboardEvent<HTMLInputElement>
+  ) => {
+    if (e.key === "Backspace" && !pinDigits[index] && index > 0) {
+      pinInputRefs.current[index - 1]?.focus();
+    } else if (e.key === "ArrowLeft" && index > 0) {
+      e.preventDefault();
+      pinInputRefs.current[index - 1]?.focus();
+    } else if (e.key === "ArrowRight" && index < 5) {
+      e.preventDefault();
+      pinInputRefs.current[index + 1]?.focus();
+    }
+  };
+
+  const handlePinPaste = (e: React.ClipboardEvent<HTMLInputElement>) => {
+    e.preventDefault();
+    const pasted = e.clipboardData
+      .getData("text")
+      .replace(/\D/g, "")
+      .slice(0, 6);
+    if (!pasted) return;
+    const next = ["", "", "", "", "", ""];
+    for (let i = 0; i < pasted.length; i++) {
+      next[i] = pasted[i];
+    }
+    setPinDigits(next);
+    const focusIdx = Math.min(5, pasted.length);
+    pinInputRefs.current[focusIdx]?.focus();
+    if (pasted.length === 6 && !authenticating) {
+      void verifyPinCode(pasted);
+    }
+  };
+
+  const handleBackToEmail = () => {
+    setAuthStep("email");
+    setPinDigits(["", "", "", "", "", ""]);
+    setLoginError("");
+    setDemoPinHint(null);
   };
 
   const handleMemberSignOut = () => {
     clearMemberAuth();
     onSelectMember(null);
+    setAuthStep("email");
+    setPinDigits(["", "", "", "", "", ""]);
+    setDemoPinHint(null);
     notify("Signed out of Member Portal", "default");
   };
 
@@ -371,7 +536,7 @@ export function MemberPortalView({
       .catch(() => notify("Could not copy link", "error"));
   };
 
-  // --- Member Email Login Screen ---
+  // --- 2-Step Member Email + PIN Login Screen ---
   if (!summary) {
     return (
       <div className="relative mx-auto max-w-md py-6 sm:py-12 space-y-6 animate-page-enter">
@@ -387,83 +552,285 @@ export function MemberPortalView({
 
         <div className="relative text-center space-y-2.5">
           <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-br from-teal-600 to-emerald-700 text-white shadow-[0_8px_24px_rgba(15,118,110,0.3)]">
-            <Landmark className="h-7 w-7" />
+            {authStep === "pin" ? (
+              <KeyRound className="h-7 w-7" />
+            ) : (
+              <Landmark className="h-7 w-7" />
+            )}
           </div>
           <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight">
             {data.settings.coopName}
           </h1>
-          <p className="text-sm text-muted-foreground">
-            Member Portal Sign In
-          </p>
+          <div className="inline-flex items-center gap-2 rounded-full border border-border/80 bg-card/80 px-3 py-1 text-xs font-medium text-muted-foreground shadow-xs">
+            <span
+              className={`h-2 w-2 rounded-full ${
+                authStep === "email" ? "bg-primary" : "bg-emerald-500"
+              }`}
+            />
+            {authStep === "email"
+              ? "Step 1 of 2 • Member Email"
+              : "Step 2 of 2 • PIN Verification"}
+          </div>
         </div>
 
-        <Card className="relative shadow-[0_12px_36px_rgba(15,23,42,0.06)] border-border/90">
-          <CardHeader className="pb-4">
-            <CardTitle className="text-base">Sign in with your Email</CardTitle>
-            <CardDescription>
-              Enter the email address assigned to your cooperative membership to
-              view your shares, loans, and submit receipts.
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            {loginError && (
-              <div
-                key={loginErrorKey}
-                className="animate-shake flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50/90 p-3 text-xs font-medium text-rose-700"
-                role="alert"
-              >
-                <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
-                <span>{loginError}</span>
-              </div>
-            )}
-
-            <form onSubmit={handleEmailLogin} className="space-y-4">
-              <div className="space-y-1.5">
-                <Label htmlFor="member-login-email">Assigned Email Address</Label>
-                <div className="relative">
-                  <Mail className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                  <Input
-                    id="member-login-email"
-                    type="email"
-                    value={emailInput}
-                    onChange={(e) => setEmailInput(e.target.value)}
-                    placeholder="you@example.com"
-                    autoComplete="email"
-                    className="pl-9"
-                    disabled={authenticating}
-                    required
-                  />
-                </div>
-              </div>
-
-              <Button
-                type="submit"
-                size="lg"
-                className="w-full"
-                disabled={authenticating}
-              >
-                {authenticating ? (
-                  <>
-                    <Loader2 className="h-4 w-4 animate-spin" /> Verifying
-                    Email...
-                  </>
-                ) : (
-                  <>
-                    Sign In <ArrowRight className="h-4 w-4" />
-                  </>
+        <Card
+          key={authStep}
+          className="relative shadow-[0_12px_36px_rgba(15,23,42,0.06)] border-border/90 animate-card-enter"
+        >
+          {authStep === "email" ? (
+            <>
+              <CardHeader className="pb-4">
+                <CardTitle className="text-base">
+                  Sign in with your Email
+                </CardTitle>
+                <CardDescription>
+                  Enter your assigned cooperative email. We&apos;ll send a
+                  one-time 6-digit PIN to protect your account data.
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                {loginError && (
+                  <div
+                    key={loginErrorKey}
+                    className="animate-shake flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50/90 p-3 text-xs font-medium text-rose-700"
+                    role="alert"
+                  >
+                    <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
+                    <span>{loginError}</span>
+                  </div>
                 )}
-              </Button>
-            </form>
 
-            <div className="flex items-start gap-2 rounded-xl border border-border/70 bg-muted/40 p-3 text-xs text-muted-foreground">
-              <Lock className="h-3.5 w-3.5 shrink-0 mt-0.5 text-primary" />
-              <span>
-                Only email addresses registered by your cooperative officer can
-                access this portal. Need help? Contact your cooperative admin to
-                assign or update your email.
-              </span>
-            </div>
-          </CardContent>
+                <form onSubmit={handleRequestPin} className="space-y-4">
+                  <div className="space-y-1.5">
+                    <Label htmlFor="member-login-email">
+                      Assigned Email Address
+                    </Label>
+                    <div className="relative">
+                      <Mail className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                      <Input
+                        id="member-login-email"
+                        type="email"
+                        value={emailInput}
+                        onChange={(e) => setEmailInput(e.target.value)}
+                        placeholder="you@example.com"
+                        autoComplete="email"
+                        className="pl-9"
+                        disabled={authenticating}
+                        required
+                      />
+                    </div>
+                  </div>
+
+                  <label
+                    htmlFor="member-remember-email"
+                    className="flex items-start gap-2.5 rounded-xl border border-border/70 bg-muted/30 px-3 py-2.5 text-xs cursor-pointer transition-colors hover:bg-muted/50 select-none"
+                  >
+                    <input
+                      id="member-remember-email"
+                      type="checkbox"
+                      checked={rememberDevice}
+                      onChange={(e) => setRememberDevice(e.target.checked)}
+                      disabled={authenticating}
+                      className="mt-0.5 h-4 w-4 rounded border-input accent-teal-700 cursor-pointer"
+                    />
+                    <span className="leading-snug">
+                      <span className="font-semibold text-foreground block">
+                        Remember this device
+                      </span>
+                      <span className="text-muted-foreground">
+                        Stay signed in automatically when you reopen your
+                        browser until you sign out.
+                      </span>
+                    </span>
+                  </label>
+
+                  <Button
+                    type="submit"
+                    size="lg"
+                    className="w-full"
+                    disabled={authenticating}
+                  >
+                    {authenticating ? (
+                      <>
+                        <Loader2 className="h-4 w-4 animate-spin" /> Sending
+                        PIN...
+                      </>
+                    ) : (
+                      <>
+                        Send Login PIN <ArrowRight className="h-4 w-4" />
+                      </>
+                    )}
+                  </Button>
+                </form>
+
+                <div className="flex items-start gap-2 rounded-xl border border-border/70 bg-muted/40 p-3 text-xs text-muted-foreground">
+                  <Lock className="h-3.5 w-3.5 shrink-0 mt-0.5 text-primary" />
+                  <span>
+                    Only email addresses registered by your cooperative officer
+                    can receive a login PIN. Contact your admin if you need your
+                    email assigned or updated.
+                  </span>
+                </div>
+              </CardContent>
+            </>
+          ) : (
+            <>
+              <CardHeader className="pb-4">
+                <div className="flex items-center justify-between gap-2">
+                  <CardTitle className="text-base">
+                    Enter 6-Digit PIN
+                  </CardTitle>
+                  <button
+                    type="button"
+                    onClick={handleBackToEmail}
+                    disabled={authenticating}
+                    className="inline-flex items-center gap-1 text-xs font-medium text-muted-foreground hover:text-primary transition-colors cursor-pointer disabled:opacity-50"
+                  >
+                    <ArrowLeft className="h-3.5 w-3.5" /> Change email
+                  </button>
+                </div>
+                <CardDescription>
+                  We sent a verification code to{" "}
+                  <span className="font-semibold text-foreground">
+                    {maskedEmail}
+                  </span>
+                  . Check your inbox or spam folder.
+                </CardDescription>
+              </CardHeader>
+
+              <CardContent className="space-y-4">
+                {demoPinHint && (
+                  <div className="flex items-center justify-between gap-2 rounded-xl border border-teal-200 bg-teal-50/80 px-3.5 py-2.5 text-xs text-teal-900">
+                    <span>
+                      <strong>Local Demo Mode:</strong> Your test PIN is{" "}
+                      <code className="font-mono font-bold text-sm tracking-widest text-teal-800">
+                        {demoPinHint}
+                      </code>
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const chars = demoPinHint.split("");
+                        setPinDigits(chars);
+                        void verifyPinCode(demoPinHint);
+                      }}
+                      className="shrink-0 rounded-md bg-teal-700 px-2 py-1 text-[11px] font-semibold text-white hover:bg-teal-800 cursor-pointer"
+                    >
+                      Auto-fill
+                    </button>
+                  </div>
+                )}
+
+                {loginError && (
+                  <div
+                    key={loginErrorKey}
+                    className="animate-shake flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50/90 p-3 text-xs font-medium text-rose-700"
+                    role="alert"
+                  >
+                    <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
+                    <span>{loginError}</span>
+                  </div>
+                )}
+
+                <form onSubmit={handleVerifySubmit} className="space-y-4">
+                  <div className="space-y-2">
+                    <Label htmlFor="pin-digit-0" className="sr-only">
+                      6-Digit Verification PIN
+                    </Label>
+                    <div
+                      className="grid grid-cols-6 gap-2 sm:gap-2.5"
+                      onPaste={handlePinPaste}
+                    >
+                      {pinDigits.map((digit, idx) => (
+                        <input
+                          key={idx}
+                          id={`pin-digit-${idx}`}
+                          ref={(el) => {
+                            pinInputRefs.current[idx] = el;
+                          }}
+                          type="text"
+                          inputMode="numeric"
+                          pattern="[0-9]*"
+                          maxLength={6}
+                          autoComplete={idx === 0 ? "one-time-code" : "off"}
+                          value={digit}
+                          disabled={authenticating}
+                          onChange={(e) =>
+                            handlePinDigitChange(idx, e.target.value)
+                          }
+                          onKeyDown={(e) => handlePinKeyDown(idx, e)}
+                          aria-label={`PIN digit ${idx + 1}`}
+                          className={`h-12 sm:h-14 w-full rounded-xl border text-center font-mono text-xl sm:text-2xl font-bold shadow-xs transition-all duration-150 focus:outline-none focus:border-primary focus:ring-3 focus:ring-primary/20 disabled:opacity-50 ${
+                            digit
+                              ? "border-primary/60 bg-teal-50/40 text-foreground"
+                              : "border-input bg-card text-foreground"
+                          }`}
+                        />
+                      ))}
+                    </div>
+                  </div>
+
+                  <label
+                    htmlFor="member-remember-pin"
+                    className="flex items-center gap-2.5 text-xs cursor-pointer select-none text-foreground/90"
+                  >
+                    <input
+                      id="member-remember-pin"
+                      type="checkbox"
+                      checked={rememberDevice}
+                      onChange={(e) => setRememberDevice(e.target.checked)}
+                      disabled={authenticating}
+                      className="h-4 w-4 rounded border-input accent-teal-700 cursor-pointer"
+                    />
+                    <span>
+                      <strong className="font-medium">
+                        Remember this device
+                      </strong>{" "}
+                      <span className="text-muted-foreground">
+                        (stay signed in until I sign out)
+                      </span>
+                    </span>
+                  </label>
+
+                  <Button
+                    type="submit"
+                    size="lg"
+                    className="w-full"
+                    disabled={authenticating || pinDigits.join("").length < 6}
+                  >
+                    {authenticating ? (
+                      <>
+                        <Loader2 className="h-4 w-4 animate-spin" /> Verifying
+                        PIN...
+                      </>
+                    ) : (
+                      <>
+                        Verify &amp; Sign In <ShieldCheck className="h-4 w-4" />
+                      </>
+                    )}
+                  </Button>
+                </form>
+
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-xs text-muted-foreground">
+                  <span>Expires in 10 minutes</span>
+                  {resendCooldown > 0 ? (
+                    <span className="tabular-nums font-medium">
+                      Resend PIN in {resendCooldown}s
+                    </span>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={authenticating}
+                      onClick={() => void handleRequestPin()}
+                      className="inline-flex items-center gap-1 font-semibold text-primary hover:underline cursor-pointer disabled:opacity-50"
+                    >
+                      <RefreshCw className="h-3 w-3" /> Resend PIN
+                    </button>
+                  )}
+                </div>
+              </CardContent>
+            </>
+          )}
         </Card>
 
         {!memberOnly && onSwitchToAdmin && (

@@ -289,3 +289,106 @@ export async function uploadAttachmentToDrive(
     storage: "gdrive",
   };
 }
+
+export interface RequestPinResponse {
+  status: "ok";
+  expiresInSeconds: number;
+  cooldownSeconds: number;
+  maskedEmail: string;
+}
+
+export interface VerifyPinResponse {
+  status: "ok";
+  memberId: string;
+  email: string;
+}
+
+/**
+ * Ask the deployed Google Apps Script Web App to email a 6-digit verification PIN
+ * to the member's assigned email address.
+ */
+export async function requestMemberPinFromAppsScript(
+  appsScriptUrl: string,
+  email: string
+): Promise<RequestPinResponse> {
+  const cleanUrl = appsScriptUrl.trim();
+  if (!cleanUrl) {
+    throw new Error("Google Apps Script Web App URL is not configured.");
+  }
+
+  const res = await fetch(cleanUrl, {
+    method: "POST",
+    headers: {
+      "Content-Type": "text/plain;charset=utf-8",
+    },
+    redirect: "follow",
+    body: JSON.stringify({
+      action: "requestMemberPin",
+      email: email.trim().toLowerCase(),
+    }),
+  });
+
+  if (!res.ok) {
+    throw new Error(`HTTP ${res.status}: Failed to send verification PIN.`);
+  }
+
+  const json = await res.json();
+  if (json.error) {
+    const err = new Error(String(json.error)) as Error & {
+      retryAfterSeconds?: number;
+    };
+    if (typeof json.retryAfterSeconds === "number") {
+      err.retryAfterSeconds = json.retryAfterSeconds;
+    }
+    throw err;
+  }
+
+  return {
+    status: "ok",
+    expiresInSeconds: Number(json.expiresInSeconds) || 600,
+    cooldownSeconds: Number(json.cooldownSeconds) || 45,
+    maskedEmail: String(json.maskedEmail || email),
+  };
+}
+
+/**
+ * Verify the 6-digit PIN entered by the member via the deployed Apps Script Web App.
+ */
+export async function verifyMemberPinWithAppsScript(
+  appsScriptUrl: string,
+  email: string,
+  pin: string
+): Promise<VerifyPinResponse> {
+  const cleanUrl = appsScriptUrl.trim();
+  if (!cleanUrl) {
+    throw new Error("Google Apps Script Web App URL is not configured.");
+  }
+
+  const res = await fetch(cleanUrl, {
+    method: "POST",
+    headers: {
+      "Content-Type": "text/plain;charset=utf-8",
+    },
+    redirect: "follow",
+    body: JSON.stringify({
+      action: "verifyMemberPin",
+      email: email.trim().toLowerCase(),
+      pin: pin.replace(/\D/g, ""),
+    }),
+  });
+
+  if (!res.ok) {
+    throw new Error(`HTTP ${res.status}: Failed to verify PIN code.`);
+  }
+
+  const json = await res.json();
+  if (json.error) {
+    throw new Error(String(json.error));
+  }
+
+  return {
+    status: "ok",
+    memberId: String(json.memberId),
+    email: String(json.email || email).trim().toLowerCase(),
+  };
+}

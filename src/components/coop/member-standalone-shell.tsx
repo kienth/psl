@@ -14,7 +14,7 @@ import { useCoop } from "@/context/coop-context";
 import {
   authenticateMemberByEmail,
   clearMemberAuth,
-  getSavedMemberAuthEmail,
+  getSavedMemberSession,
 } from "@/lib/member-auth";
 import { formatCurrency } from "@/lib/utils";
 import { MemberPortalView } from "@/components/coop/member-portal-view";
@@ -27,17 +27,17 @@ export function MemberStandaloneShell() {
   const [selectedMemberId, setSelectedMemberId] = useState<string | null>(null);
   const [sessionChecked, setSessionChecked] = useState(false);
 
-  // Restore & re-validate member email session against live member records
+  // Restore & re-validate PIN-verified member session against live member records
   useEffect(() => {
     if (!hydrated) return;
-    const savedEmail = getSavedMemberAuthEmail();
-    if (!savedEmail) {
+    const savedSession = getSavedMemberSession();
+    if (!savedSession) {
       setSelectedMemberId(null);
       setSessionChecked(true);
       return;
     }
 
-    const result = authenticateMemberByEmail(data.members, savedEmail);
+    const result = authenticateMemberByEmail(data.members, savedSession.email);
     if (result.ok) {
       setSelectedMemberId(result.member.id);
     } else {
