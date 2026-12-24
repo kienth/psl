@@ -1,5 +1,6 @@
-import { Member } from "@/types/coop";
+import { CoopData, Member } from "@/types/coop";
 import {
+  pullFromAppsScript,
   requestMemberPinFromAppsScript,
   verifyMemberPinWithAppsScript,
 } from "@/lib/storage";
@@ -184,14 +185,21 @@ export async function requestMemberLoginPin(params: {
   members: Member[];
   email: string;
 }): Promise<RequestPinResult> {
-  const localCheck = authenticateMemberByEmail(params.members, params.email);
-  if (!localCheck.ok) {
-    return localCheck;
+  const normalized = normalizeEmail(params.email);
+  if (!normalized) {
+    return { ok: false, error: "Please enter your assigned email address." };
+  }
+  if (!isValidEmail(normalized)) {
+    return {
+      ok: false,
+      error: "Please enter a valid email address (e.g., name@example.com).",
+    };
   }
 
-  const normalized = normalizeEmail(params.email);
   const cleanUrl = params.appsScriptUrl.trim();
 
+  // When Google Sheets backend is configured, ALWAYS validate directly against
+  // the live Google Sheet (never reject against stale or still-loading local cache).
   if (cleanUrl) {
     try {
       const res = await requestMemberPinFromAppsScript(cleanUrl, normalized);
@@ -212,6 +220,11 @@ export async function requestMemberLoginPin(params: {
   }
 
   // Local Demo Mode (no Apps Script backend connected)
+  const localCheck = authenticateMemberByEmail(params.members, normalized);
+  if (!localCheck.ok) {
+    return localCheck;
+  }
+
   const pin = String(Math.floor(100000 + Math.random() * 900000));
   demoOtpStore.set(normalized, {
     pin,
@@ -230,7 +243,7 @@ export async function requestMemberLoginPin(params: {
 }
 
 export type VerifyPinResult =
-  | { ok: true; member: Member }
+  | { ok: true; member: Member; refreshedData?: CoopData }
   | { ok: false; error: string };
 
 export async function verifyMemberLoginPin(params: {
@@ -238,6 +251,7 @@ export async function verifyMemberLoginPin(params: {
   members: Member[];
   email: string;
   pin: string;
+  preferFreshSync?: boolean;
 }): Promise<VerifyPinResult> {
   const normalized = normalizeEmail(params.email);
   const cleanPin = params.pin.replace(/\D/g, "");
@@ -258,16 +272,36 @@ export async function verifyMemberLoginPin(params: {
         normalized,
         cleanPin
       );
-      const member = params.members.find(
+      let memberList = params.members;
+      let refreshedData: CoopData | undefined;
+
+      let member = memberList.find(
         (m) =>
           m.id === res.memberId ||
           (Boolean(m.email?.trim()) && normalizeEmail(m.email) === normalized)
       );
+
+      // If local state hasn't synced this member's email/role yet, pull live Sheets data now
+      if (!member || !member.email || params.preferFreshSync) {
+        try {
+          refreshedData = await pullFromAppsScript(cleanUrl);
+          memberList = refreshedData.members;
+          member = memberList.find(
+            (m) =>
+              m.id === res.memberId ||
+              (Boolean(m.email?.trim()) &&
+                normalizeEmail(m.email) === normalized)
+          );
+        } catch {
+          // Keep whatever member we already matched locally if pull fails
+        }
+      }
+
       if (!member) {
         return {
           ok: false,
           error:
-            "Verified, but your member profile isn't loaded locally yet. Click Refresh and try again.",
+            "Verified, but your member profile could not be loaded. Please tap Refresh and try again.",
         };
       }
       if (member.status !== "active") {
@@ -277,7 +311,7 @@ export async function verifyMemberLoginPin(params: {
             "This member account is currently inactive. Please contact a cooperative officer.",
         };
       }
-      return { ok: true, member };
+      return { ok: true, member, refreshedData };
     } catch (err) {
       return {
         ok: false,

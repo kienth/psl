@@ -89,10 +89,12 @@ export function MemberPortalView({
 }: MemberPortalViewProps) {
   const {
     data,
+    dataSource,
     memberSummaries,
     stats,
     addShareTx,
     addLoanTx,
+    applySyncedData,
     notify,
   } = useCoop();
 
@@ -288,6 +290,7 @@ export function MemberPortalView({
       members: data.members,
       email: emailInput,
       pin: code,
+      preferFreshSync: dataSource !== "sheets",
     });
 
     setAuthenticating(false);
@@ -299,6 +302,9 @@ export function MemberPortalView({
       return;
     }
 
+    if (result.refreshedData) {
+      applySyncedData(result.refreshedData);
+    }
     saveMemberSession(result.member.email, result.member.id, rememberDevice);
     onSelectMember(result.member.id);
     setEmailInput("");

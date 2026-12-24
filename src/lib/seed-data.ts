@@ -139,6 +139,9 @@ const seededLoans: LoanTransaction[] = [
   })),
 ];
 
+const DEFAULT_APPS_SCRIPT_URL =
+  "https://script.google.com/macros/s/AKfycbwsYU4-uFiUDUPAFY46OBwS0cvQWRlCYsQuTXOvkKT0cv_kE74fMwKwBIZ9jM0s0D5GCg/exec";
+
 export const DEFAULT_COOP_DATA: CoopData = {
   settings: {
     coopName: "PSL Cooperative",
@@ -146,7 +149,8 @@ export const DEFAULT_COOP_DATA: CoopData = {
     shareValue: 500,
     maxLoanMultiplier: 1,
     fiscalYear: 2026,
-    appsScriptUrl: process.env.NEXT_PUBLIC_APPS_SCRIPT_URL || "",
+    appsScriptUrl:
+      process.env.NEXT_PUBLIC_APPS_SCRIPT_URL || DEFAULT_APPS_SCRIPT_URL,
     monthlyInterestRate: 3,
     adminFeeRate: 1,
   },

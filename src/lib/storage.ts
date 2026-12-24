@@ -13,6 +13,9 @@ export function loadLocalData(): CoopData {
       settings: {
         ...DEFAULT_COOP_DATA.settings,
         ...(parsed.settings ?? {}),
+        appsScriptUrl:
+          parsed.settings?.appsScriptUrl?.trim() ||
+          DEFAULT_COOP_DATA.settings.appsScriptUrl,
       },
       members: Array.isArray(parsed.members)
         ? parsed.members

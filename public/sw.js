@@ -1,4 +1,4 @@
-const CACHE_NAME = "psl-coop-pwa-v1";
+const CACHE_NAME = "psl-coop-pwa-v2";
 
 self.addEventListener("install", () => {
   self.skipWaiting();

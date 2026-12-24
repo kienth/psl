@@ -73,6 +73,7 @@ interface CoopContextValue {
   resetDemoData: () => void;
   syncPush: (urlOverride?: string) => Promise<void>;
   syncPull: (urlOverride?: string) => Promise<void>;
+  applySyncedData: (remote: CoopData) => void;
 }
 
 const CoopContext = createContext<CoopContextValue | null>(null);
@@ -469,6 +470,12 @@ export function CoopProvider({ children }: { children: React.ReactNode }) {
     [data.settings.appsScriptUrl, notify]
   );
 
+  const applySyncedData = useCallback((remote: CoopData) => {
+    pendingAutoPushRef.current = false;
+    setData(remote);
+    setDataSource("sheets");
+  }, []);
+
   return (
     <CoopContext.Provider
       value={{
@@ -496,6 +503,7 @@ export function CoopProvider({ children }: { children: React.ReactNode }) {
         resetDemoData,
         syncPush,
         syncPull,
+        applySyncedData,
       }}
     >
       {children}
