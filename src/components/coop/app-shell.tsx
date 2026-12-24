@@ -108,7 +108,7 @@ export function AppShell() {
       )}
 
       {/* Desktop Sidebar */}
-      <aside className="hidden lg:flex lg:w-64 lg:flex-col lg:fixed lg:inset-y-0 border-r border-border/80 bg-card/95 backdrop-blur-md">
+      <aside className="hidden lg:flex lg:w-56 xl:w-64 lg:flex-col lg:fixed lg:inset-y-0 border-r border-border/80 bg-card/95 backdrop-blur-md">
         <div className="flex h-16 items-center gap-3 border-b border-border/70 px-5">
           <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-teal-600 to-emerald-700 text-white shadow-[0_2px_8px_rgba(15,118,110,0.28)]">
             <Landmark className="h-5 w-5" />
@@ -326,10 +326,10 @@ export function AppShell() {
       </header>
 
       {/* Main Content with Page Transition */}
-      <main className="flex-1 lg:pl-64 pb-24 lg:pb-10">
+      <main className="flex-1 min-w-0 lg:pl-56 xl:pl-64 pb-24 lg:pb-10">
         <div
           key={activeTab}
-          className="mx-auto max-w-6xl px-3.5 py-5 sm:px-6 lg:px-8 lg:py-8 animate-page-enter"
+          className="mx-auto max-w-7xl px-3.5 py-5 sm:px-5 lg:px-6 xl:px-8 lg:py-7 animate-page-enter"
         >
           {activeTab === "dashboard" && (
             <DashboardView onNavigate={setActiveTab} />

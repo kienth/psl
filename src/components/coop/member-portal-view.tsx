@@ -1080,38 +1080,39 @@ export function MemberPortalView({
             />
           ) : (
             <>
-              {/* Desktop / Tablet Table */}
-              <div className="hidden md:block">
+              {/* Wide Desktop Table (xl+: 6 compact, no-scroll columns) */}
+              <div className="hidden xl:block">
                 <Table>
                   <TableHeader>
                     <TableRow>
-                      <TableHead>Cash Flow</TableHead>
                       <TableHead>Type</TableHead>
                       <TableHead>Status</TableHead>
                       <TableHead className="text-right">Amount</TableHead>
-                      <TableHead>Timestamp</TableHead>
+                      <TableHead>Date / Due</TableHead>
                       <TableHead>Receipt</TableHead>
-                      <TableHead>Remarks</TableHead>
+                      <TableHead className="w-[24%]">Remarks</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
                     {filteredHistory.map((item) => (
                       <TableRow key={item.id}>
-                        <TableCell>
-                          {item.flow === "in" ? (
-                            <Badge variant="success" className="gap-1">
-                              <ArrowDownLeft className="h-3 w-3" /> Cash In
-                            </Badge>
-                          ) : (
-                            <Badge variant="warning" className="gap-1">
-                              <ArrowUpRight className="h-3 w-3" /> Cash Out
-                            </Badge>
-                          )}
+                        <TableCell className="whitespace-nowrap">
+                          <div className="flex items-center gap-2">
+                            {item.flow === "in" ? (
+                              <Badge variant="success" className="gap-1">
+                                <ArrowDownLeft className="h-3 w-3" /> In
+                              </Badge>
+                            ) : (
+                              <Badge variant="warning" className="gap-1">
+                                <ArrowUpRight className="h-3 w-3" /> Out
+                              </Badge>
+                            )}
+                            <span className="font-medium text-foreground">
+                              {item.typeLabel}
+                            </span>
+                          </div>
                         </TableCell>
-                        <TableCell className="font-medium whitespace-nowrap">
-                          {item.typeLabel}
-                        </TableCell>
-                        <TableCell>
+                        <TableCell className="whitespace-nowrap">
                           {item.status === "pending" ? (
                             <Badge variant="warning" className="gap-1">
                               <Clock className="h-3 w-3" /> Pending
@@ -1144,7 +1145,7 @@ export function MemberPortalView({
                             </div>
                           )}
                         </TableCell>
-                        <TableCell>
+                        <TableCell className="whitespace-nowrap">
                           {item.attachmentUrl ? (
                             <Button
                               size="sm"
@@ -1165,7 +1166,10 @@ export function MemberPortalView({
                             </span>
                           )}
                         </TableCell>
-                        <TableCell className="max-w-[220px] truncate text-xs text-muted-foreground">
+                        <TableCell
+                          className="max-w-[220px] truncate text-xs text-muted-foreground"
+                          title={item.remarks}
+                        >
                           {item.remarks}
                         </TableCell>
                       </TableRow>
@@ -1174,10 +1178,13 @@ export function MemberPortalView({
                 </Table>
               </div>
 
-              {/* Mobile Stacked Cards */}
-              <div className="divide-y md:hidden">
+              {/* Mobile, Tablet & Compact Laptop Cards (< xl) */}
+              <div className="grid grid-cols-1 gap-3 p-3 sm:p-0 md:grid-cols-2 xl:hidden">
                 {filteredHistory.map((item) => (
-                  <div key={item.id} className="p-4 space-y-2">
+                  <div
+                    key={item.id}
+                    className="rounded-xl border border-border/80 bg-background/40 p-3.5 sm:p-4 space-y-2 transition-colors hover:bg-card"
+                  >
                     <div className="flex items-start justify-between gap-2">
                       <div className="space-y-1">
                         <div className="flex flex-wrap items-center gap-1.5">

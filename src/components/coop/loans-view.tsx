@@ -288,16 +288,16 @@ export function LoansView() {
             />
           ) : (
             <>
-              {/* Desktop Table */}
-              <div className="hidden md:block">
+              {/* Wide Desktop Table (xl+: compact, no horizontal scroll) */}
+              <div className="hidden xl:block">
                 <Table>
                   <TableHeader>
                     <TableRow>
                       <TableHead>Date</TableHead>
-                      <TableHead>Member</TableHead>
-                      <TableHead>Type / Status</TableHead>
+                      <TableHead className="w-[24%]">Member</TableHead>
+                      <TableHead>Status</TableHead>
                       <TableHead className="text-right">Amount</TableHead>
-                      <TableHead>Purpose / Notes</TableHead>
+                      <TableHead className="w-[20%]">Purpose / Notes</TableHead>
                       <TableHead className="text-right">Review</TableHead>
                     </TableRow>
                   </TableHeader>
@@ -327,17 +327,20 @@ export function LoansView() {
                               </div>
                             )}
                           </TableCell>
-                          <TableCell>
-                            <div className="flex items-center gap-2.5">
+                          <TableCell className="max-w-[220px]">
+                            <div className="flex items-center gap-2.5 min-w-0">
                               <MemberAvatar
                                 name={summary?.member.name ?? "Unknown"}
                                 size="sm"
                               />
-                              <div>
-                                <div className="font-medium">
+                              <div className="min-w-0 flex-1">
+                                <div
+                                  className="truncate font-medium"
+                                  title={summary?.member.name ?? "Unknown"}
+                                >
                                   {summary?.member.name ?? "Unknown"}
                                 </div>
-                                <div className="text-xs text-muted-foreground tabular-nums">
+                                <div className="text-xs text-muted-foreground tabular-nums whitespace-nowrap">
                                   Cap:{" "}
                                   {formatCurrency(
                                     summary?.maxLoanLimit ?? 0,
@@ -347,18 +350,18 @@ export function LoansView() {
                               </div>
                             </div>
                           </TableCell>
-                          <TableCell>
+                          <TableCell className="whitespace-nowrap">
                             <div className="flex items-center gap-1.5">
                               {tx.type === "loan" ? (
-                                <ArrowUpRight className="h-3.5 w-3.5 text-amber-600" />
+                                <ArrowUpRight className="h-3.5 w-3.5 text-amber-600 shrink-0" />
                               ) : (
-                                <ArrowDownLeft className="h-3.5 w-3.5 text-emerald-600" />
+                                <ArrowDownLeft className="h-3.5 w-3.5 text-emerald-600 shrink-0" />
                               )}
                               {statusBadge(tx.status, tx.type)}
                             </div>
                           </TableCell>
                           <TableCell
-                            className={`text-right font-semibold tabular-nums ${
+                            className={`text-right font-semibold whitespace-nowrap tabular-nums ${
                               tx.type === "repayment"
                                 ? "text-emerald-700"
                                 : "text-foreground"
@@ -367,10 +370,13 @@ export function LoansView() {
                             {tx.type === "repayment" ? "+" : ""}
                             {formatCurrency(tx.amount, sym)}
                           </TableCell>
-                          <TableCell className="max-w-[220px] truncate text-muted-foreground">
+                          <TableCell
+                            className="max-w-[190px] truncate text-muted-foreground"
+                            title={tx.purpose || undefined}
+                          >
                             {tx.purpose || "—"}
                           </TableCell>
-                          <TableCell className="text-right">
+                          <TableCell className="text-right whitespace-nowrap">
                             {hasReviewActions ? (
                               <div
                                 className="inline-flex items-center gap-1"
@@ -454,8 +460,8 @@ export function LoansView() {
                 </Table>
               </div>
 
-              {/* Mobile Cards */}
-              <div className="divide-y md:hidden">
+              {/* Mobile, Tablet & Compact Laptop Cards (< xl) */}
+              <div className="grid grid-cols-1 gap-3 p-3 sm:p-0 md:grid-cols-2 xl:hidden">
                 {filtered.map((tx) => {
                   const summary = memberMap.get(tx.memberId);
                   const isRepayment = tx.type === "repayment";
@@ -464,9 +470,9 @@ export function LoansView() {
                     <div
                       key={tx.id}
                       onClick={isLoan ? () => setSelectedLoan(tx) : undefined}
-                      className={`p-4 space-y-2.5 ${
+                      className={`rounded-xl border border-border/80 bg-background/40 p-3.5 sm:p-4 space-y-2.5 transition-colors hover:bg-card ${
                         isLoan
-                          ? "cursor-pointer transition-colors hover:bg-primary/[0.03]"
+                          ? "cursor-pointer hover:border-primary/40"
                           : ""
                       }`}
                     >

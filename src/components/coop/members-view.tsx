@@ -351,278 +351,346 @@ export function MembersView() {
             />
           ) : (
             <>
-              {/* Desktop / Tablet Table */}
-              <div className="hidden md:block">
+              {/* Wide Desktop Table (xl+: 6 compact, no-scroll columns) */}
+              <div className="hidden xl:block">
                 <Table>
                   <TableHeader>
                     <TableRow>
-                      <TableHead>Member</TableHead>
-                      <TableHead>Contact</TableHead>
-                      <TableHead>Status</TableHead>
+                      <TableHead className="w-[26%]">Member</TableHead>
+                      <TableHead className="w-[22%]">Contact</TableHead>
                       <TableHead className="text-right">Shares</TableHead>
-                      <TableHead className="text-right">Share Capital</TableHead>
-                      <TableHead className="text-right">Loan Balance</TableHead>
-                      <TableHead>Loan Due Date</TableHead>
-                      <TableHead className="text-right">Loanable</TableHead>
-                      <TableHead className="text-right">Actions</TableHead>
+                      <TableHead className="text-right">Loan &amp; Due</TableHead>
+                      <TableHead className="text-right w-[16%]">Loanable</TableHead>
+                      <TableHead className="text-right w-[112px]">Actions</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {filtered.map((s) => (
-                      <TableRow key={s.member.id}>
-                        <TableCell>
-                          <div className="flex items-center gap-2.5">
-                            <MemberAvatar name={s.member.name} size="sm" />
-                            <div>
-                              <div className="flex flex-wrap items-center gap-1.5">
-                                <span className="font-medium">
-                                  {s.member.name}
-                                </span>
-                                {s.member.isAdmin && (
-                                  <Badge
-                                    variant="info"
-                                    className="gap-1 text-[10px] px-1.5 py-0"
+                    {filtered.map((s) => {
+                      const due =
+                        s.member.loanDueLabel?.trim() ||
+                        latestLoanDueByMemberId.get(s.member.id);
+                      return (
+                        <TableRow key={s.member.id}>
+                          <TableCell className="max-w-[260px]">
+                            <div className="flex items-center gap-2.5 min-w-0">
+                              <MemberAvatar name={s.member.name} size="sm" />
+                              <div className="min-w-0 flex-1">
+                                <div className="flex items-center gap-1.5 min-w-0">
+                                  <span
+                                    className="truncate font-semibold text-foreground"
+                                    title={s.member.name}
                                   >
-                                    <ShieldCheck className="h-2.5 w-2.5" />{" "}
-                                    Admin
-                                  </Badge>
-                                )}
-                              </div>
-                              <div className="text-xs text-muted-foreground">
-                                {s.member.memberCode} • Joined{" "}
-                                {formatDate(s.member.joinedDate)}
+                                    {s.member.name}
+                                  </span>
+                                  {s.member.isAdmin && (
+                                    <Badge
+                                      variant="info"
+                                      className="shrink-0 gap-0.5 text-[10px] px-1.5 py-0"
+                                    >
+                                      <ShieldCheck className="h-2.5 w-2.5" />{" "}
+                                      Admin
+                                    </Badge>
+                                  )}
+                                </div>
+                                <div className="mt-0.5 flex items-center gap-1.5 text-xs text-muted-foreground whitespace-nowrap">
+                                  <span className="font-mono">
+                                    {s.member.memberCode}
+                                  </span>
+                                  <span>•</span>
+                                  <span
+                                    className={`inline-flex items-center gap-1 font-medium ${
+                                      s.member.status === "active"
+                                        ? "text-emerald-700"
+                                        : "text-slate-500"
+                                    }`}
+                                  >
+                                    <span
+                                      className={`h-1.5 w-1.5 rounded-full ${
+                                        s.member.status === "active"
+                                          ? "bg-emerald-500"
+                                          : "bg-slate-400"
+                                      }`}
+                                    />
+                                    {s.member.status}
+                                  </span>
+                                </div>
                               </div>
                             </div>
-                          </div>
-                        </TableCell>
-                        <TableCell>
-                          <div className="text-xs space-y-1">
-                            {s.member.email ? (
-                              <div className="inline-flex items-center gap-1.5 text-foreground/85 font-medium">
-                                <Mail className="h-3 w-3 text-teal-600 shrink-0" />
-                                <span className="truncate max-w-[190px]">
-                                  {s.member.email}
+                          </TableCell>
+
+                          <TableCell className="max-w-[230px]">
+                            <div className="text-xs space-y-0.5 min-w-0">
+                              {s.member.email ? (
+                                <div
+                                  className="flex items-center gap-1.5 text-foreground/85 font-medium min-w-0"
+                                  title={s.member.email}
+                                >
+                                  <Mail className="h-3 w-3 text-teal-600 shrink-0" />
+                                  <span className="truncate">
+                                    {s.member.email}
+                                  </span>
+                                </div>
+                              ) : (
+                                <button
+                                  type="button"
+                                  onClick={() => openEdit(s.member, true)}
+                                  className="inline-flex items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-[11px] font-medium text-amber-800 hover:bg-amber-100 transition-colors cursor-pointer whitespace-nowrap"
+                                >
+                                  <MailPlus className="h-3 w-3" /> Assign email
+                                </button>
+                              )}
+                              {s.member.phone && (
+                                <div className="truncate text-muted-foreground">
+                                  {s.member.phone}
+                                </div>
+                              )}
+                            </div>
+                          </TableCell>
+
+                          <TableCell className="text-right whitespace-nowrap tabular-nums">
+                            <div className="font-semibold text-emerald-700">
+                              {formatCurrency(s.shareCapital, sym)}
+                            </div>
+                            <div className="text-xs text-muted-foreground">
+                              {s.totalShares.toLocaleString()} shares
+                            </div>
+                          </TableCell>
+
+                          <TableCell className="text-right whitespace-nowrap tabular-nums">
+                            <div className="font-semibold text-foreground">
+                              {formatCurrency(s.activeLoanBalance, sym)}
+                            </div>
+                            <div className="text-[11px] text-muted-foreground">
+                              {due ? (
+                                <span className="inline-flex items-center gap-1 text-amber-700 font-medium">
+                                  <Calendar className="h-2.5 w-2.5" />
+                                  {formatDueDate(due)}
                                 </span>
-                              </div>
-                            ) : (
-                              <button
-                                type="button"
-                                onClick={() => openEdit(s.member, true)}
-                                className="inline-flex items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-[11px] font-medium text-amber-800 hover:bg-amber-100 transition-colors cursor-pointer"
-                              >
-                                <MailPlus className="h-3 w-3" /> Assign email
-                              </button>
-                            )}
-                            {s.member.phone && (
-                              <div className="text-muted-foreground">
-                                {s.member.phone}
-                              </div>
-                            )}
-                          </div>
-                        </TableCell>
-                        <TableCell>
-                          <Badge
-                            variant={
-                              s.member.status === "active"
-                                ? "success"
-                                : "secondary"
-                            }
-                          >
-                            {s.member.status}
-                          </Badge>
-                        </TableCell>
-                        <TableCell className="text-right font-medium tabular-nums">
-                          {s.totalShares}
-                        </TableCell>
-                        <TableCell className="text-right font-semibold text-emerald-700 tabular-nums">
-                          {formatCurrency(s.shareCapital, sym)}
-                        </TableCell>
-                        <TableCell className="text-right font-medium tabular-nums">
-                          {formatCurrency(s.activeLoanBalance, sym)}
-                        </TableCell>
-                        <TableCell className="whitespace-nowrap text-xs">
-                          {(() => {
-                            const due =
-                              s.member.loanDueLabel?.trim() ||
-                              latestLoanDueByMemberId.get(s.member.id);
-                            return due ? (
-                              <span className="inline-flex items-center gap-1 rounded-md border border-border/70 bg-muted/40 px-2 py-0.5 font-medium text-foreground/85">
-                                <Calendar className="h-3 w-3 text-primary" />
-                                {formatDueDate(due)}
+                              ) : (
+                                "No due date"
+                              )}
+                            </div>
+                          </TableCell>
+
+                          <TableCell className="text-right whitespace-nowrap tabular-nums">
+                            <div className="text-xs font-medium text-foreground/85">
+                              {formatCurrency(s.remainingLoanable, sym)}
+                            </div>
+                            <div className="mt-1 flex items-center justify-end gap-1.5">
+                              <Progress
+                                value={s.loanUtilizationPct}
+                                className="h-1.5 w-16"
+                                indicatorClassName={
+                                  s.loanUtilizationPct >= 85
+                                    ? "bg-amber-500"
+                                    : "bg-primary"
+                                }
+                              />
+                              <span className="text-[10px] text-muted-foreground w-7 text-right">
+                                {s.loanUtilizationPct}%
                               </span>
-                            ) : (
-                              <span className="text-muted-foreground">—</span>
-                            );
-                          })()}
-                        </TableCell>
-                        <TableCell className="text-right text-muted-foreground tabular-nums">
-                          {formatCurrency(s.remainingLoanable, sym)}
-                        </TableCell>
-                        <TableCell className="text-right">
-                          <div className="inline-flex items-center gap-1">
-                            <Button
-                              size="icon"
-                              variant="ghost"
-                              onClick={() => setLedgerMember(s.member)}
-                              aria-label="View member ledger sheet"
-                              title="View Ledger Sheet"
-                              className="text-teal-700 hover:bg-teal-50"
-                            >
-                              <FileSpreadsheet className="h-4 w-4" />
-                            </Button>
-                            <Button
-                              size="icon"
-                              variant="ghost"
-                              onClick={() => openEdit(s.member)}
-                              aria-label="Edit member"
-                            >
-                              <Pencil className="h-4 w-4" />
-                            </Button>
-                            <Button
-                              size="icon"
-                              variant="ghost"
-                              onClick={() => handleDelete(s.member)}
-                              aria-label="Delete member"
-                              className="text-rose-600 hover:text-rose-700 hover:bg-rose-50"
-                            >
-                              <Trash2 className="h-4 w-4" />
-                            </Button>
-                          </div>
-                        </TableCell>
-                      </TableRow>
-                    ))}
+                            </div>
+                          </TableCell>
+
+                          <TableCell className="text-right whitespace-nowrap">
+                            <div className="inline-flex items-center justify-end gap-0.5">
+                              <Button
+                                size="icon"
+                                variant="ghost"
+                                onClick={() => setLedgerMember(s.member)}
+                                aria-label="View member ledger sheet"
+                                title="View Ledger Sheet"
+                                className="h-8 w-8 text-teal-700 hover:bg-teal-50"
+                              >
+                                <FileSpreadsheet className="h-4 w-4" />
+                              </Button>
+                              <Button
+                                size="icon"
+                                variant="ghost"
+                                onClick={() => openEdit(s.member)}
+                                aria-label="Edit member"
+                                title="Edit Member"
+                                className="h-8 w-8"
+                              >
+                                <Pencil className="h-4 w-4" />
+                              </Button>
+                              <Button
+                                size="icon"
+                                variant="ghost"
+                                onClick={() => handleDelete(s.member)}
+                                aria-label="Delete member"
+                                title="Delete Member"
+                                className="h-8 w-8 text-rose-600 hover:text-rose-700 hover:bg-rose-50"
+                              >
+                                <Trash2 className="h-4 w-4" />
+                              </Button>
+                            </div>
+                          </TableCell>
+                        </TableRow>
+                      );
+                    })}
                   </TableBody>
                 </Table>
               </div>
 
-              {/* Mobile Cards */}
-              <div className="divide-y md:hidden">
-                {filtered.map((s) => (
-                  <div key={s.member.id} className="p-4 space-y-3">
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="flex items-center gap-2.5">
-                        <MemberAvatar name={s.member.name} size="sm" />
-                        <div>
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            <span className="font-semibold text-sm">
-                              {s.member.name}
-                            </span>
-                            <Badge
-                              variant={
-                                s.member.status === "active"
-                                  ? "success"
-                                  : "secondary"
-                              }
-                            >
-                              {s.member.status}
-                            </Badge>
-                            {s.member.isAdmin && (
-                              <Badge
-                                variant="info"
-                                className="gap-1 text-[10px] px-1.5 py-0"
+              {/* Mobile, Tablet & Compact Laptop Responsive Card Grid (< xl) */}
+              <div className="grid grid-cols-1 gap-3 p-3 sm:p-0 md:grid-cols-2 xl:hidden">
+                {filtered.map((s) => {
+                  const due =
+                    s.member.loanDueLabel?.trim() ||
+                    latestLoanDueByMemberId.get(s.member.id);
+                  return (
+                    <div
+                      key={s.member.id}
+                      className="rounded-xl border border-border/80 bg-background/40 p-3.5 sm:p-4 space-y-3 transition-colors hover:bg-card hover:border-border"
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                          <MemberAvatar name={s.member.name} size="sm" />
+                          <div className="min-w-0 flex-1">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span
+                                className="truncate font-semibold text-sm text-foreground"
+                                title={s.member.name}
                               >
-                                <ShieldCheck className="h-2.5 w-2.5" /> Admin
+                                {s.member.name}
+                              </span>
+                              <Badge
+                                variant={
+                                  s.member.status === "active"
+                                    ? "success"
+                                    : "secondary"
+                                }
+                                className="text-[10px] px-1.5 py-0"
+                              >
+                                {s.member.status}
                               </Badge>
-                            )}
-                          </div>
-                          <div className="text-xs text-muted-foreground mt-0.5">
-                            {s.member.memberCode} • Joined{" "}
-                            {formatDate(s.member.joinedDate)}
+                              {s.member.isAdmin && (
+                                <Badge
+                                  variant="info"
+                                  className="gap-0.5 text-[10px] px-1.5 py-0"
+                                >
+                                  <ShieldCheck className="h-2.5 w-2.5" /> Admin
+                                </Badge>
+                              )}
+                            </div>
+                            <div className="text-xs text-muted-foreground mt-0.5 truncate">
+                              <span className="font-mono">
+                                {s.member.memberCode}
+                              </span>{" "}
+                              • Joined {formatDate(s.member.joinedDate)}
+                            </div>
                           </div>
                         </div>
+                        <div className="flex items-center gap-0.5 shrink-0">
+                          <Button
+                            size="icon"
+                            variant="ghost"
+                            onClick={() => setLedgerMember(s.member)}
+                            className="h-8 w-8 text-teal-700 hover:bg-teal-50"
+                            title="View Ledger Sheet"
+                            aria-label="View Ledger Sheet"
+                          >
+                            <FileSpreadsheet className="h-4 w-4" />
+                          </Button>
+                          <Button
+                            size="icon"
+                            variant="ghost"
+                            onClick={() => openEdit(s.member)}
+                            className="h-8 w-8"
+                            title="Edit Member"
+                            aria-label="Edit Member"
+                          >
+                            <Pencil className="h-4 w-4" />
+                          </Button>
+                          <Button
+                            size="icon"
+                            variant="ghost"
+                            onClick={() => handleDelete(s.member)}
+                            className="h-8 w-8 text-rose-600 hover:bg-rose-50"
+                            title="Delete Member"
+                            aria-label="Delete Member"
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </Button>
+                        </div>
                       </div>
-                      <div className="flex items-center gap-1">
-                        <Button
-                          size="icon"
-                          variant="ghost"
-                          onClick={() => setLedgerMember(s.member)}
-                          className="text-teal-700"
-                          title="View Ledger Sheet"
-                        >
-                          <FileSpreadsheet className="h-4 w-4" />
-                        </Button>
-                        <Button
-                          size="icon"
-                          variant="ghost"
-                          onClick={() => openEdit(s.member)}
-                        >
-                          <Pencil className="h-4 w-4" />
-                        </Button>
-                        <Button
-                          size="icon"
-                          variant="ghost"
-                          onClick={() => handleDelete(s.member)}
-                          className="text-rose-600"
-                        >
-                          <Trash2 className="h-4 w-4" />
-                        </Button>
-                      </div>
-                    </div>
 
-                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs text-muted-foreground">
-                      {s.member.email ? (
-                        <span className="inline-flex items-center gap-1 font-medium text-foreground/85">
-                          <Mail className="h-3 w-3 text-teal-600" />{" "}
-                          {s.member.email}
-                        </span>
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={() => openEdit(s.member, true)}
-                          className="inline-flex items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-[11px] font-medium text-amber-800 hover:bg-amber-100 transition-colors cursor-pointer"
-                        >
-                          <MailPlus className="h-3 w-3" /> Assign login email
-                        </button>
-                      )}
-                      {s.member.phone && (
-                        <span className="inline-flex items-center gap-1">
-                          <Phone className="h-3 w-3" /> {s.member.phone}
-                        </span>
-                      )}
-                      {(() => {
-                        const due =
-                          s.member.loanDueLabel?.trim() ||
-                          latestLoanDueByMemberId.get(s.member.id);
-                        return due ? (
-                          <span className="inline-flex items-center gap-1 font-medium text-foreground/85">
-                            <Calendar className="h-3 w-3 text-primary" /> Due:{" "}
-                            {formatDueDate(due)}
+                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs text-muted-foreground">
+                        {s.member.email ? (
+                          <span
+                            className="inline-flex items-center gap-1 font-medium text-foreground/85 min-w-0 max-w-full"
+                            title={s.member.email}
+                          >
+                            <Mail className="h-3 w-3 text-teal-600 shrink-0" />
+                            <span className="truncate">{s.member.email}</span>
                           </span>
-                        ) : null;
-                      })()}
-                    </div>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => openEdit(s.member, true)}
+                            className="inline-flex items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-[11px] font-medium text-amber-800 hover:bg-amber-100 transition-colors cursor-pointer"
+                          >
+                            <MailPlus className="h-3 w-3" /> Assign login email
+                          </button>
+                        )}
+                        {s.member.phone && (
+                          <span className="inline-flex items-center gap-1 whitespace-nowrap">
+                            <Phone className="h-3 w-3 shrink-0" />{" "}
+                            {s.member.phone}
+                          </span>
+                        )}
+                        {due && (
+                          <span className="inline-flex items-center gap-1 font-medium text-amber-800 whitespace-nowrap">
+                            <Calendar className="h-3 w-3 text-amber-600 shrink-0" />{" "}
+                            Due: {formatDueDate(due)}
+                          </span>
+                        )}
+                      </div>
 
-                    <div className="grid grid-cols-3 gap-2 text-xs">
-                      <div className="rounded-md bg-muted/60 p-2">
-                        <div className="text-muted-foreground">
-                          Shares ({s.totalShares})
+                      <div className="grid grid-cols-3 gap-2 text-xs tabular-nums">
+                        <div className="rounded-lg bg-muted/60 p-2">
+                          <div className="text-[11px] text-muted-foreground truncate">
+                            Shares ({s.totalShares})
+                          </div>
+                          <div className="font-semibold text-emerald-700 mt-0.5 truncate">
+                            {formatCurrency(s.shareCapital, sym)}
+                          </div>
                         </div>
-                        <div className="font-semibold text-emerald-700 mt-0.5">
-                          {formatCurrency(s.shareCapital, sym)}
+                        <div className="rounded-lg bg-muted/60 p-2">
+                          <div className="text-[11px] text-muted-foreground truncate">
+                            Loan Bal.
+                          </div>
+                          <div className="font-semibold mt-0.5 truncate">
+                            {formatCurrency(s.activeLoanBalance, sym)}
+                          </div>
+                        </div>
+                        <div className="rounded-lg bg-muted/60 p-2">
+                          <div className="text-[11px] text-muted-foreground truncate">
+                            Loanable
+                          </div>
+                          <div className="font-semibold mt-0.5 truncate">
+                            {formatCurrency(s.remainingLoanable, sym)}
+                          </div>
                         </div>
                       </div>
-                      <div className="rounded-md bg-muted/60 p-2">
-                        <div className="text-muted-foreground">Loan Bal.</div>
-                        <div className="font-semibold mt-0.5">
-                          {formatCurrency(s.activeLoanBalance, sym)}
-                        </div>
-                      </div>
-                      <div className="rounded-md bg-muted/60 p-2">
-                        <div className="text-muted-foreground">Loanable</div>
-                        <div className="font-semibold mt-0.5">
-                          {formatCurrency(s.remainingLoanable, sym)}
-                        </div>
-                      </div>
-                    </div>
 
-                    <div className="flex items-center gap-2">
-                      <Progress value={s.loanUtilizationPct} />
-                      <span className="text-xs text-muted-foreground w-9 text-right">
-                        {s.loanUtilizationPct}%
-                      </span>
+                      <div className="flex items-center gap-2">
+                        <Progress
+                          value={s.loanUtilizationPct}
+                          indicatorClassName={
+                            s.loanUtilizationPct >= 85
+                              ? "bg-amber-500"
+                              : "bg-primary"
+                          }
+                        />
+                        <span className="text-xs text-muted-foreground w-9 text-right tabular-nums">
+                          {s.loanUtilizationPct}%
+                        </span>
+                      </div>
                     </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             </>
           )}

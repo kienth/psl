@@ -523,29 +523,35 @@ export function DashboardView({ onNavigate }: DashboardViewProps) {
             />
           ) : (
             <>
-              {/* Desktop / Tablet Table */}
-              <div className="hidden md:block">
+              {/* Desktop Table */}
+              <div className="hidden lg:block">
                 <Table>
                   <TableHeader>
                     <TableRow>
                       <TableHead>Member</TableHead>
-                      <TableHead className="text-right">Shares</TableHead>
-                      <TableHead className="text-right">Share Capital</TableHead>
+                      <TableHead className="text-right">Shares &amp; Capital</TableHead>
                       <TableHead className="text-right">Loan Balance</TableHead>
                       <TableHead className="text-right">Remaining Cap</TableHead>
-                      <TableHead className="w-[150px]">Utilization</TableHead>
+                      <TableHead className="w-[160px]">Utilization</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
                     {memberSummaries.map((s) => (
                       <TableRow key={s.member.id}>
-                        <TableCell>
-                          <div className="flex items-center gap-2.5">
+                        <TableCell className="max-w-[260px]">
+                          <div className="flex items-center gap-2.5 min-w-0">
                             <MemberAvatar name={s.member.name} size="sm" />
-                            <div>
-                              <div className="font-medium">{s.member.name}</div>
-                              <div className="text-xs text-muted-foreground">
-                                {s.member.memberCode}
+                            <div className="min-w-0 flex-1">
+                              <div
+                                className="truncate font-medium"
+                                title={s.member.name}
+                              >
+                                {s.member.name}
+                              </div>
+                              <div className="text-xs text-muted-foreground whitespace-nowrap">
+                                <span className="font-mono">
+                                  {s.member.memberCode}
+                                </span>
                                 {s.pendingLoanCount > 0 && (
                                   <span className="ml-2 text-amber-700 font-medium">
                                     • {s.pendingLoanCount} pending
@@ -555,19 +561,21 @@ export function DashboardView({ onNavigate }: DashboardViewProps) {
                             </div>
                           </div>
                         </TableCell>
-                        <TableCell className="text-right font-medium tabular-nums">
-                          {s.totalShares}
+                        <TableCell className="text-right whitespace-nowrap tabular-nums">
+                          <div className="font-semibold text-emerald-700">
+                            {formatCurrency(s.shareCapital, sym)}
+                          </div>
+                          <div className="text-xs text-muted-foreground">
+                            {s.totalShares.toLocaleString()} shares
+                          </div>
                         </TableCell>
-                        <TableCell className="text-right font-semibold text-emerald-700 tabular-nums">
-                          {formatCurrency(s.shareCapital, sym)}
-                        </TableCell>
-                        <TableCell className="text-right font-medium tabular-nums">
+                        <TableCell className="text-right font-medium whitespace-nowrap tabular-nums">
                           {formatCurrency(s.activeLoanBalance, sym)}
                         </TableCell>
-                        <TableCell className="text-right text-muted-foreground tabular-nums">
+                        <TableCell className="text-right text-muted-foreground whitespace-nowrap tabular-nums">
                           {formatCurrency(s.remainingLoanable, sym)}
                         </TableCell>
-                        <TableCell>
+                        <TableCell className="whitespace-nowrap">
                           <div className="flex items-center gap-2">
                             <Progress
                               value={s.loanUtilizationPct}
@@ -577,7 +585,7 @@ export function DashboardView({ onNavigate }: DashboardViewProps) {
                                   : "bg-primary"
                               }
                             />
-                            <span className="w-9 text-right text-xs text-muted-foreground">
+                            <span className="w-9 text-right text-xs text-muted-foreground tabular-nums">
                               {s.loanUtilizationPct}%
                             </span>
                           </div>
@@ -588,8 +596,8 @@ export function DashboardView({ onNavigate }: DashboardViewProps) {
                 </Table>
               </div>
 
-              {/* Mobile Stacked Cards */}
-              <div className="space-y-3 md:hidden">
+              {/* Mobile & Tablet Responsive Cards */}
+              <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:hidden">
                 {memberSummaries.map((s) => (
                   <div
                     key={s.member.id}

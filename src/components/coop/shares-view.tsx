@@ -213,17 +213,16 @@ export function SharesView() {
             />
           ) : (
             <>
-              {/* Desktop Table */}
-              <div className="hidden md:block">
+              {/* Wide Desktop Table (xl+: compact, no horizontal scroll) */}
+              <div className="hidden xl:block">
                 <Table>
                   <TableHeader>
                     <TableRow>
                       <TableHead>Date</TableHead>
-                      <TableHead>Member</TableHead>
+                      <TableHead className="w-[26%]">Member</TableHead>
                       <TableHead>Type</TableHead>
-                      <TableHead className="text-right">Shares</TableHead>
                       <TableHead className="text-right">Amount</TableHead>
-                      <TableHead>Notes</TableHead>
+                      <TableHead className="w-[22%]">Notes</TableHead>
                       <TableHead className="text-right">Review</TableHead>
                     </TableRow>
                   </TableHeader>
@@ -238,14 +237,17 @@ export function SharesView() {
                           <TableCell className="whitespace-nowrap text-muted-foreground">
                             {formatDate(tx.date)}
                           </TableCell>
-                          <TableCell>
-                            <div className="flex items-center gap-2.5">
+                          <TableCell className="max-w-[230px]">
+                            <div className="flex items-center gap-2.5 min-w-0">
                               <MemberAvatar
                                 name={summary?.member.name ?? "Unknown"}
                                 size="sm"
                               />
-                              <div>
-                                <div className="font-medium">
+                              <div className="min-w-0 flex-1">
+                                <div
+                                  className="truncate font-medium"
+                                  title={summary?.member.name ?? "Unknown"}
+                                >
                                   {summary?.member.name ?? "Unknown"}
                                 </div>
                                 <div className="text-xs font-mono text-muted-foreground">
@@ -254,7 +256,7 @@ export function SharesView() {
                               </div>
                             </div>
                           </TableCell>
-                          <TableCell>
+                          <TableCell className="whitespace-nowrap">
                             <div className="flex flex-wrap items-center gap-1.5">
                               {tx.type === "in" ? (
                                 <Badge variant="success" className="gap-1">
@@ -273,24 +275,29 @@ export function SharesView() {
                               )}
                             </div>
                           </TableCell>
-                          <TableCell className="text-right font-medium tabular-nums">
-                            {tx.type === "in" ? "+" : "-"}
-                            {tx.shares}
+                          <TableCell className="text-right whitespace-nowrap tabular-nums">
+                            <div
+                              className={`font-semibold ${
+                                tx.type === "in"
+                                  ? "text-emerald-700"
+                                  : "text-rose-700"
+                              }`}
+                            >
+                              {tx.type === "in" ? "+" : "-"}
+                              {formatCurrency(amount, sym)}
+                            </div>
+                            <div className="text-xs text-muted-foreground">
+                              {tx.type === "in" ? "+" : "-"}
+                              {tx.shares} share(s)
+                            </div>
                           </TableCell>
                           <TableCell
-                            className={`text-right font-semibold tabular-nums ${
-                              tx.type === "in"
-                                ? "text-emerald-700"
-                                : "text-rose-700"
-                            }`}
+                            className="max-w-[200px] truncate text-muted-foreground"
+                            title={tx.notes || undefined}
                           >
-                            {tx.type === "in" ? "+" : "-"}
-                            {formatCurrency(amount, sym)}
-                          </TableCell>
-                          <TableCell className="max-w-[220px] truncate text-muted-foreground">
                             {tx.notes || "—"}
                           </TableCell>
-                          <TableCell className="text-right">
+                          <TableCell className="text-right whitespace-nowrap">
                             {hasReviewActions ? (
                               <div className="inline-flex items-center gap-1">
                                 {tx.attachmentUrl && (
@@ -346,13 +353,16 @@ export function SharesView() {
                 </Table>
               </div>
 
-              {/* Mobile Cards */}
-              <div className="divide-y md:hidden">
+              {/* Mobile, Tablet & Compact Laptop Cards (< xl) */}
+              <div className="grid grid-cols-1 gap-3 p-3 sm:p-0 md:grid-cols-2 xl:hidden">
                 {filtered.map((tx) => {
                   const summary = memberMap.get(tx.memberId);
                   const amount = tx.shares * shareValue;
                   return (
-                    <div key={tx.id} className="p-4 space-y-2.5">
+                    <div
+                      key={tx.id}
+                      className="rounded-xl border border-border/80 bg-background/40 p-3.5 sm:p-4 space-y-2.5 transition-colors hover:bg-card"
+                    >
                       <div className="flex items-start justify-between gap-2">
                         <div className="flex items-center gap-2.5 min-w-0">
                           <MemberAvatar
