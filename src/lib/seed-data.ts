@@ -149,7 +149,6 @@ export const DEFAULT_COOP_DATA: CoopData = {
     appsScriptUrl: process.env.NEXT_PUBLIC_APPS_SCRIPT_URL || "",
     monthlyInterestRate: 3,
     adminFeeRate: 1,
-    loanDueDayLabel: "Every 4th of the Month",
   },
   members: seededMembers,
   shares: seededShares,

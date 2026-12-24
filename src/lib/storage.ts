@@ -1,7 +1,7 @@
 import { CoopData } from "@/types/coop";
 import { DEFAULT_COOP_DATA } from "@/lib/seed-data";
 
-const STORAGE_KEY = "psl_coop_mvp_data_v1";
+export const STORAGE_KEY = "psl_coop_mvp_data_v1";
 
 export function loadLocalData(): CoopData {
   if (typeof window === "undefined") return DEFAULT_COOP_DATA;
@@ -98,6 +98,9 @@ export async function pullFromAppsScript(url: string): Promise<CoopData> {
         joinedDate: toYmd(m.joinedDate),
         status: m.status === "inactive" ? ("inactive" as const) : ("active" as const),
         loanDueLabel: m.loanDueLabel ? String(m.loanDueLabel) : undefined,
+        isAdmin:
+          m.isAdmin === true ||
+          String(m.isAdmin || "").trim().toLowerCase() === "true",
       }))
     : [];
 
@@ -174,6 +177,7 @@ export async function pushToAppsScript(
     redirect: "follow",
     body: JSON.stringify({
       action: "syncAll",
+      webAppUrl: cleanUrl,
       payload: data,
     }),
   });

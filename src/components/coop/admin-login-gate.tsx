@@ -219,8 +219,8 @@ export function AdminLoginGate({ onSuccess }: AdminLoginGateProps) {
             href="/member"
             className="inline-flex items-center gap-1.5 rounded-full border border-border/80 bg-card/80 px-4 py-2 text-xs font-medium text-muted-foreground shadow-xs transition-all hover:border-primary/40 hover:text-primary hover:bg-card"
           >
-            <UserCheck className="h-3.5 w-3.5 text-primary" /> Are you a member?
-            Open Member Portal
+            <UserCheck className="h-3.5 w-3.5 text-primary" /> Member or
+            Assigned Admin? Sign in with Email &amp; PIN
           </Link>
         </div>
       </div>

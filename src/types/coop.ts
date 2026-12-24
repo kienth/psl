@@ -9,7 +9,8 @@ export interface CoopSettings {
   appsScriptUrl: string;
   monthlyInterestRate?: number; // e.g., 3 (%)
   adminFeeRate?: number; // e.g., 1 (%) deducted from each loan
-  loanDueDayLabel?: string; // e.g., "Every 4th of the Month"
+  loanDueDayLabel?: string; // legacy optional field
+  adminEmail?: string; // Admin email for request notifications & 1-click approve buttons
 }
 
 export interface Member {
@@ -20,7 +21,8 @@ export interface Member {
   phone: string;
   joinedDate: string; // YYYY-MM-DD
   status: MemberStatus;
-  loanDueLabel?: string; // e.g., "Every 30th of the Month" (falls back to settings)
+  loanDueLabel?: string; // e.g., "Every 30th of the Month" or YYYY-MM-DD
+  isAdmin?: boolean; // Member also has unified Admin dashboard access
 }
 
 export type ShareTxType = "in" | "out";

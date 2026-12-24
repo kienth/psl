@@ -49,9 +49,7 @@ export function SettingsView() {
   const [adminFeeRate, setAdminFeeRate] = useState(
     String(data.settings.adminFeeRate ?? 1)
   );
-  const [loanDueLabel, setLoanDueLabel] = useState(
-    data.settings.loanDueDayLabel || "Every 4th of the Month"
-  );
+  const [adminEmail, setAdminEmail] = useState(data.settings.adminEmail || "");
   const [appsScriptUrl, setAppsScriptUrl] = useState(
     data.settings.appsScriptUrl
   );
@@ -64,7 +62,7 @@ export function SettingsView() {
     setFiscalYear(String(data.settings.fiscalYear));
     setInterestRate(String(data.settings.monthlyInterestRate ?? 3));
     setAdminFeeRate(String(data.settings.adminFeeRate ?? 1));
-    setLoanDueLabel(data.settings.loanDueDayLabel || "Every 4th of the Month");
+    setAdminEmail(data.settings.adminEmail || "");
     setAppsScriptUrl(data.settings.appsScriptUrl);
   }, [data.settings]);
 
@@ -84,7 +82,7 @@ export function SettingsView() {
       fiscalYear: parsedYear,
       monthlyInterestRate: parsedInterest,
       adminFeeRate: parsedAdminFee,
-      loanDueDayLabel: loanDueLabel.trim() || "Every 4th of the Month",
+      adminEmail: adminEmail.trim(),
       appsScriptUrl: appsScriptUrl.trim(),
     });
   };
@@ -197,7 +195,7 @@ export function SettingsView() {
               </div>
             </div>
 
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <div className="space-y-1.5">
                 <Label htmlFor="set-interest">Loan Interest Rate (%)</Label>
                 <Input
@@ -222,15 +220,24 @@ export function SettingsView() {
                   onChange={(e) => setAdminFeeRate(e.target.value)}
                 />
               </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="set-due-label">Loan Due Date Label</Label>
-                <Input
-                  id="set-due-label"
-                  value={loanDueLabel}
-                  onChange={(e) => setLoanDueLabel(e.target.value)}
-                  placeholder="Every 4th of the Month"
-                />
-              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <Label htmlFor="set-admin-email">
+                Admin Notification Email (Optional)
+              </Label>
+              <Input
+                id="set-admin-email"
+                type="email"
+                value={adminEmail}
+                onChange={(e) => setAdminEmail(e.target.value)}
+                placeholder="admin@example.com (defaults to Google Sheet owner if blank)"
+              />
+              <p className="text-[11px] text-muted-foreground">
+                Receives instant email notifications with 1-click Approve /
+                Reject buttons whenever a member submits a share, loan, or
+                repayment request.
+              </p>
             </div>
 
             <div className="flex justify-end pt-2">

@@ -23,10 +23,14 @@ const DRIVE_FOLDER_NAME = "PSL Cooperative Attachments";
 
 function doGet(e) {
   try {
-    const action = (e && e.parameter && e.parameter.action) || "getAll";
+    const params = (e && e.parameter) || {};
+    const action = params.action || "getAll";
     if (action === "getAll") {
       const data = readAllData();
       return jsonResponse(data);
+    }
+    if (action === "emailAction") {
+      return handleEmailActionGet(params);
     }
     return jsonResponse({ status: "ok", message: "PSL Coop API is live." });
   } catch (err) {
@@ -38,7 +42,26 @@ function doPost(e) {
   try {
     const body = JSON.parse(e.postData.contents || "{}");
     if (body.action === "syncAll" && body.payload) {
+      if (body.webAppUrl) {
+        PropertiesService.getScriptProperties().setProperty(
+          "WEB_APP_URL",
+          String(body.webAppUrl).trim()
+        );
+      }
+      var prevData = null;
+      try {
+        prevData = readAllData();
+      } catch (readErr) {
+        Logger.log("Pre-sync read skipped: " + readErr);
+      }
       writeAllData(body.payload);
+      if (prevData) {
+        try {
+          sendDiffEmailNotifications(prevData, body.payload, body.webAppUrl);
+        } catch (mailErr) {
+          Logger.log("Email notification error: " + mailErr);
+        }
+      }
       return jsonResponse({ status: "ok", syncedAt: new Date().toISOString() });
     }
     if (body.action === "uploadAttachment") {
@@ -136,6 +159,7 @@ function findMemberByEmail(email) {
     "joinedDate",
     "status",
     "loanDueLabel",
+    "isAdmin",
   ]);
   for (var i = 0; i < members.length; i++) {
     const m = members[i];
@@ -430,7 +454,13 @@ function readAllData() {
     "joinedDate",
     "status",
     "loanDueLabel",
-  ]);
+    "isAdmin",
+  ]).map(function (m) {
+    m.isAdmin =
+      m.isAdmin === true ||
+      String(m.isAdmin || "").trim().toLowerCase() === "true";
+    return m;
+  });
 
   const shares = readSheetObjects(SHEETS.SHARES, [
     "id",
@@ -488,7 +518,17 @@ function writeAllData(payload) {
   writeSheetObjects(SHEETS.SETTINGS, ["key", "value"], settingsItems);
   writeSheetObjects(
     SHEETS.MEMBERS,
-    ["id", "memberCode", "name", "email", "phone", "joinedDate", "status", "loanDueLabel"],
+    [
+      "id",
+      "memberCode",
+      "name",
+      "email",
+      "phone",
+      "joinedDate",
+      "status",
+      "loanDueLabel",
+      "isAdmin",
+    ],
     payload.members || []
   );
   writeSheetObjects(
@@ -523,5 +563,879 @@ function writeAllData(payload) {
       "adminFeeNote",
     ],
     payload.loans || []
+  );
+}
+
+/* =========================================================
+   Email Notifications & One-Click Admin Approval Links
+   ========================================================= */
+
+function getEmailActionSecret() {
+  const props = PropertiesService.getScriptProperties();
+  var secret = props.getProperty("EMAIL_ACTION_SECRET");
+  if (!secret) {
+    secret = Utilities.getUuid() + "-" + Utilities.getUuid();
+    props.setProperty("EMAIL_ACTION_SECRET", secret);
+  }
+  return secret;
+}
+
+function signEmailActionToken(kind, id, decision) {
+  const secret = getEmailActionSecret();
+  return sha256Hex(
+    secret + ":" + String(kind) + ":" + String(id) + ":" + String(decision)
+  ).slice(0, 32);
+}
+
+function verifyEmailActionToken(kind, id, decision, token) {
+  if (!token) return false;
+  return signEmailActionToken(kind, id, decision) === String(token);
+}
+
+function getWebAppBaseUrl(overrideUrl) {
+  if (overrideUrl && String(overrideUrl).trim()) {
+    return String(overrideUrl).trim();
+  }
+  const saved = PropertiesService.getScriptProperties().getProperty("WEB_APP_URL");
+  if (saved && saved.trim()) return saved.trim();
+  try {
+    return ScriptApp.getService().getUrl() || "";
+  } catch (e) {
+    return "";
+  }
+}
+
+function getAdminNotificationEmails(settings, members) {
+  const seen = {};
+  const list = [];
+  function addEmail(raw) {
+    const clean = String(raw || "").trim().toLowerCase();
+    if (clean && clean.indexOf("@") !== -1 && !seen[clean]) {
+      seen[clean] = true;
+      list.push(clean);
+    }
+  }
+
+  const configured =
+    settings && settings.adminEmail ? String(settings.adminEmail).trim() : "";
+  if (configured) {
+    addEmail(configured);
+  } else {
+    try {
+      addEmail(Session.getEffectiveUser().getEmail());
+    } catch (e) {
+      // ignore
+    }
+  }
+
+  // Also include every active member assigned as Admin
+  (members || []).forEach(function (m) {
+    const isAdmin =
+      m.isAdmin === true ||
+      String(m.isAdmin || "").trim().toLowerCase() === "true";
+    const isActive =
+      String(m.status || "active").trim().toLowerCase() !== "inactive";
+    if (isAdmin && isActive && m.email) {
+      addEmail(m.email);
+    }
+  });
+
+  return list;
+}
+
+function todayManilaYmd() {
+  return Utilities.formatDate(new Date(), "Asia/Manila", "yyyy-MM-dd");
+}
+
+function formatMoneyGas(amount, sym) {
+  const n = Number(amount) || 0;
+  const fixed = Math.abs(n).toFixed(2);
+  const parts = fixed.split(".");
+  parts[0] = parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+  return (n < 0 ? "-" : "") + (sym || "₱") + parts.join(".");
+}
+
+function buildEmailActionUrl(baseUrl, kind, id, decision) {
+  const sep = baseUrl.indexOf("?") === -1 ? "?" : "&";
+  const token = signEmailActionToken(kind, id, decision);
+  return (
+    baseUrl +
+    sep +
+    "action=emailAction" +
+    "&kind=" +
+    encodeURIComponent(kind) +
+    "&id=" +
+    encodeURIComponent(id) +
+    "&decision=" +
+    encodeURIComponent(decision) +
+    "&token=" +
+    encodeURIComponent(token)
+  );
+}
+
+function sendAdminRequestEmail(opts) {
+  const adminEmails = getAdminNotificationEmails(opts.settings, opts.members);
+  if (!adminEmails || adminEmails.length === 0) return;
+
+  const coopName = String(
+    (opts.settings && opts.settings.coopName) || "PSL Cooperative"
+  );
+  const safeCoop = escapeHtml(coopName);
+  const safeMember = escapeHtml(opts.memberName);
+  const safeCode = escapeHtml(opts.memberCode || "");
+  const safeType = escapeHtml(opts.typeLabel);
+  const safeAmount = escapeHtml(opts.amountLabel);
+  const safeNotes = escapeHtml(opts.notes || "—");
+  const safeDate = escapeHtml(opts.date || todayManilaYmd());
+
+  const baseUrl = getWebAppBaseUrl(opts.webAppUrl);
+  const approveUrl = baseUrl
+    ? buildEmailActionUrl(baseUrl, opts.kind, opts.id, "approve")
+    : "";
+  const rejectUrl = baseUrl
+    ? buildEmailActionUrl(baseUrl, opts.kind, opts.id, "reject")
+    : "";
+
+  const approveLabel =
+    opts.kind === "loan"
+      ? "Approve Loan"
+      : opts.kind === "share"
+      ? "Confirm Share"
+      : "Confirm Repayment";
+
+  const receiptHtml = opts.attachmentUrl
+    ? '<p style="margin:12px 0 0;font-size:13px;"><a href="' +
+      escapeHtml(opts.attachmentUrl) +
+      '" style="color:#0f766e;font-weight:600;text-decoration:underline;">View Uploaded Receipt Attachment</a></p>'
+    : "";
+
+  const buttonsHtml =
+    approveUrl && rejectUrl
+      ? '<div style="margin:22px 0 12px;">' +
+        '<a href="' +
+        approveUrl +
+        '" style="display:inline-block;background:#059669;color:#ffffff;font-weight:700;font-size:14px;padding:12px 22px;border-radius:10px;text-decoration:none;margin-right:10px;">' +
+        escapeHtml(approveLabel) +
+        "</a>" +
+        '<a href="' +
+        rejectUrl +
+        '" style="display:inline-block;background:#ffffff;color:#dc2626;border:1px solid #fecaca;font-weight:700;font-size:14px;padding:11px 20px;border-radius:10px;text-decoration:none;">Reject</a>' +
+        "</div>" +
+        '<p style="margin:0;font-size:11px;color:#64748b;">Clicking Approve/Confirm or Reject updates Google Sheets immediately and automatically emails the member — no need to open the dashboard.</p>'
+      : "";
+
+  const htmlBody =
+    '<div style="font-family:Inter,Segoe UI,Arial,sans-serif;max-width:520px;margin:0 auto;padding:24px;background:#f8fafc;border-radius:16px;">' +
+    '<div style="background:#ffffff;border:1px solid #e2e8f0;border-radius:14px;padding:26px;box-shadow:0 2px 8px rgba(15,23,42,0.04);">' +
+    '<div style="font-size:12px;font-weight:700;color:#0f766e;letter-spacing:0.05em;text-transform:uppercase;margin-bottom:6px;">' +
+    safeCoop +
+    " • Action Required</div>" +
+    '<h2 style="margin:0 0 14px;font-size:20px;color:#0f172a;">New ' +
+    safeType +
+    "</h2>" +
+    '<div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:12px;padding:16px;margin-bottom:14px;">' +
+    '<div style="font-size:13px;color:#475569;margin-bottom:6px;"><strong>Member:</strong> ' +
+    safeMember +
+    (safeCode ? " (" + safeCode + ")" : "") +
+    "</div>" +
+    '<div style="font-size:13px;color:#475569;margin-bottom:6px;"><strong>Amount:</strong> <span style="font-size:16px;font-weight:700;color:#0f172a;">' +
+    safeAmount +
+    "</span></div>" +
+    '<div style="font-size:13px;color:#475569;margin-bottom:6px;"><strong>Date Filed:</strong> ' +
+    safeDate +
+    "</div>" +
+    '<div style="font-size:13px;color:#475569;"><strong>Notes / Purpose:</strong> ' +
+    safeNotes +
+    "</div>" +
+    receiptHtml +
+    "</div>" +
+    buttonsHtml +
+    "</div></div>";
+
+  const plainBody =
+    coopName +
+    " — New " +
+    opts.typeLabel +
+    "\n\n" +
+    "Member: " +
+    opts.memberName +
+    (opts.memberCode ? " (" + opts.memberCode + ")" : "") +
+    "\nAmount: " +
+    opts.amountLabel +
+    "\nDate: " +
+    (opts.date || todayManilaYmd()) +
+    "\nNotes: " +
+    (opts.notes || "—") +
+    (opts.attachmentUrl ? "\nReceipt: " + opts.attachmentUrl : "") +
+    (approveUrl ? "\n\n" + approveLabel + ": " + approveUrl : "") +
+    (rejectUrl ? "\nReject: " + rejectUrl : "");
+
+  MailApp.sendEmail({
+    to: adminEmails.join(","),
+    subject:
+      "[" +
+      coopName +
+      "] New " +
+      opts.typeLabel +
+      " — " +
+      opts.memberName +
+      " (" +
+      opts.amountLabel +
+      ")",
+    body: plainBody,
+    htmlBody: htmlBody,
+    name: coopName,
+  });
+}
+
+function sendMemberStatusEmail(opts) {
+  const memberEmail = String(opts.memberEmail || "").trim();
+  if (!memberEmail || memberEmail.indexOf("@") === -1) return;
+
+  const coopName = String(
+    (opts.settings && opts.settings.coopName) || "PSL Cooperative"
+  );
+  const safeCoop = escapeHtml(coopName);
+  const safeMember = escapeHtml(opts.memberName || "Member");
+  const safeTitle = escapeHtml(opts.title);
+  const safeMessage = escapeHtml(opts.message);
+  const safeAmount = escapeHtml(opts.amountLabel || "");
+  const safeExtra = opts.extraLine ? escapeHtml(opts.extraLine) : "";
+
+  const accentBg =
+    opts.tone === "success"
+      ? "#ecfdf5"
+      : opts.tone === "error"
+      ? "#fef2f2"
+      : "#f0f9ff";
+  const accentBorder =
+    opts.tone === "success"
+      ? "#a7f3d0"
+      : opts.tone === "error"
+      ? "#fecaca"
+      : "#bae6fd";
+  const accentText =
+    opts.tone === "success"
+      ? "#047857"
+      : opts.tone === "error"
+      ? "#b91c1c"
+      : "#0369a1";
+
+  const htmlBody =
+    '<div style="font-family:Inter,Segoe UI,Arial,sans-serif;max-width:500px;margin:0 auto;padding:24px;background:#f8fafc;border-radius:16px;">' +
+    '<div style="background:#ffffff;border:1px solid #e2e8f0;border-radius:14px;padding:26px;box-shadow:0 2px 8px rgba(15,23,42,0.04);">' +
+    '<div style="font-size:12px;font-weight:700;color:#0f766e;letter-spacing:0.05em;text-transform:uppercase;margin-bottom:6px;">' +
+    safeCoop +
+    "</div>" +
+    '<h2 style="margin:0 0 12px;font-size:20px;color:#0f172a;">' +
+    safeTitle +
+    "</h2>" +
+    '<p style="margin:0 0 14px;font-size:14px;color:#475569;line-height:1.5;">Hello <strong>' +
+    safeMember +
+    "</strong>,</p>" +
+    '<div style="background:' +
+    accentBg +
+    ";border:1px solid " +
+    accentBorder +
+    ';border-radius:12px;padding:16px;margin-bottom:14px;">' +
+    '<div style="font-size:14px;font-weight:600;color:' +
+    accentText +
+    ';margin-bottom:6px;">' +
+    safeMessage +
+    "</div>" +
+    (safeAmount
+      ? '<div style="font-size:18px;font-weight:800;color:#0f172a;">' +
+        safeAmount +
+        "</div>"
+      : "") +
+    (safeExtra
+      ? '<div style="font-size:13px;color:#334155;margin-top:6px;">' +
+        safeExtra +
+        "</div>"
+      : "") +
+    "</div>" +
+    '<p style="margin:0;font-size:12px;color:#94a3b8;">You can sign in to the Member Portal anytime to view your updated balances and history.</p>' +
+    "</div></div>";
+
+  const plainBody =
+    "Hello " +
+    (opts.memberName || "Member") +
+    ",\n\n" +
+    opts.title +
+    "\n" +
+    opts.message +
+    (opts.amountLabel ? "\nAmount: " + opts.amountLabel : "") +
+    (opts.extraLine ? "\n" + opts.extraLine : "") +
+    "\n\n— " +
+    coopName;
+
+  MailApp.sendEmail({
+    to: memberEmail,
+    subject: "[" + coopName + "] " + opts.title,
+    body: plainBody,
+    htmlBody: htmlBody,
+    name: coopName,
+  });
+}
+
+function sendDiffEmailNotifications(prevData, nextData, webAppUrl) {
+  const settings = nextData.settings || prevData.settings || {};
+  const sym = settings.currencySymbol || "₱";
+  const shareValue = Number(settings.shareValue) || 500;
+
+  const memberById = {};
+  (prevData.members || []).forEach(function (m) {
+    memberById[String(m.id)] = m;
+  });
+  (nextData.members || []).forEach(function (m) {
+    memberById[String(m.id)] = m;
+  });
+
+  // --- Diff Shares ---
+  const prevSharesById = {};
+  (prevData.shares || []).forEach(function (s) {
+    prevSharesById[String(s.id)] = s;
+  });
+
+  (nextData.shares || []).forEach(function (sh) {
+    const id = String(sh.id);
+    const before = prevSharesById[id];
+    const member = memberById[String(sh.memberId)] || {};
+    const memberName = String(member.name || "Member");
+    const memberCode = String(member.memberCode || "");
+    const memberEmail = String(member.email || "");
+    const amountLabel =
+      "+" +
+      Number(sh.shares || 0) +
+      " share(s) (" +
+      formatMoneyGas(Number(sh.shares || 0) * shareValue, sym) +
+      ")";
+
+    if (!before && sh.status === "pending") {
+      sendAdminRequestEmail({
+        settings: settings,
+        members: nextData.members || [],
+        webAppUrl: webAppUrl,
+        kind: "share",
+        id: id,
+        typeLabel: "Share Deposit Request",
+        memberName: memberName,
+        memberCode: memberCode,
+        amountLabel: amountLabel,
+        date: String(sh.date || ""),
+        notes: String(sh.notes || ""),
+        attachmentUrl: sh.attachmentUrl ? String(sh.attachmentUrl) : "",
+      });
+    } else if (before && before.status !== sh.status) {
+      if (sh.status === "approved") {
+        sendMemberStatusEmail({
+          settings: settings,
+          memberEmail: memberEmail,
+          memberName: memberName,
+          title: "Share Deposit Confirmed",
+          message: "Your share deposit has been verified and confirmed.",
+          amountLabel: amountLabel,
+          tone: "success",
+        });
+      } else if (sh.status === "rejected") {
+        sendMemberStatusEmail({
+          settings: settings,
+          memberEmail: memberEmail,
+          memberName: memberName,
+          title: "Share Deposit Not Approved",
+          message:
+            "Your recent share deposit request was not approved. Please contact a cooperative officer for details.",
+          amountLabel: amountLabel,
+          tone: "error",
+        });
+      }
+    }
+  });
+
+  // --- Diff Loans & Repayments ---
+  const prevLoansById = {};
+  (prevData.loans || []).forEach(function (l) {
+    prevLoansById[String(l.id)] = l;
+  });
+
+  (nextData.loans || []).forEach(function (ln) {
+    if (ln.type === "interest") return;
+    const id = String(ln.id);
+    const before = prevLoansById[id];
+    const member = memberById[String(ln.memberId)] || {};
+    const memberName = String(member.name || "Member");
+    const memberCode = String(member.memberCode || "");
+    const memberEmail = String(member.email || "");
+    const amountLabel = formatMoneyGas(ln.amount, sym);
+
+    if (!before && ln.status === "pending") {
+      sendAdminRequestEmail({
+        settings: settings,
+        members: nextData.members || [],
+        webAppUrl: webAppUrl,
+        kind: ln.type === "repayment" ? "repayment" : "loan",
+        id: id,
+        typeLabel:
+          ln.type === "repayment" ? "Loan Repayment Proof" : "Loan Request",
+        memberName: memberName,
+        memberCode: memberCode,
+        amountLabel: amountLabel,
+        date: String(ln.date || ""),
+        notes: String(ln.purpose || ""),
+        attachmentUrl: ln.attachmentUrl ? String(ln.attachmentUrl) : "",
+      });
+    } else if (before && before.status !== ln.status) {
+      if (ln.type === "loan") {
+        if (ln.status === "approved") {
+          sendMemberStatusEmail({
+            settings: settings,
+            memberEmail: memberEmail,
+            memberName: memberName,
+            title: "Loan Request Approved",
+            message: "Your loan request has been approved.",
+            amountLabel: amountLabel,
+            extraLine: ln.dueDate ? "Loan Due Date: " + String(ln.dueDate) : "",
+            tone: "success",
+          });
+        } else if (ln.status === "rejected") {
+          sendMemberStatusEmail({
+            settings: settings,
+            memberEmail: memberEmail,
+            memberName: memberName,
+            title: "Loan Request Declined",
+            message:
+              "Your loan request was declined. Please contact a cooperative officer for details.",
+            amountLabel: amountLabel,
+            tone: "error",
+          });
+        }
+      } else if (ln.type === "repayment") {
+        if (ln.status === "paid" || ln.status === "approved") {
+          sendMemberStatusEmail({
+            settings: settings,
+            memberEmail: memberEmail,
+            memberName: memberName,
+            title: "Loan Repayment Confirmed",
+            message:
+              "Your loan repayment has been confirmed and applied to your balance.",
+            amountLabel: amountLabel,
+            tone: "success",
+          });
+        } else if (ln.status === "rejected") {
+          sendMemberStatusEmail({
+            settings: settings,
+            memberEmail: memberEmail,
+            memberName: memberName,
+            title: "Loan Repayment Not Confirmed",
+            message:
+              "Your loan repayment proof could not be confirmed. Please contact a cooperative officer.",
+            amountLabel: amountLabel,
+            tone: "error",
+          });
+        }
+      }
+    }
+  });
+}
+
+function renderActionHtmlPage(title, heading, message, tone, extraHtml) {
+  const color =
+    tone === "success" ? "#059669" : tone === "error" ? "#dc2626" : "#0f766e";
+  const bg =
+    tone === "success" ? "#ecfdf5" : tone === "error" ? "#fef2f2" : "#f0fdfa";
+  const html =
+    '<!DOCTYPE html><html><head><meta name="viewport" content="width=device-width,initial-scale=1">' +
+    "<title>" +
+    escapeHtml(title) +
+    "</title></head>" +
+    '<body style="margin:0;padding:24px;background:#f5f7fa;font-family:Inter,Segoe UI,Arial,sans-serif;color:#0f172a;display:flex;align-items:center;justify-content:center;min-height:90vh;">' +
+    '<div style="max-width:460px;width:100%;background:#ffffff;border:1px solid #e2e8f0;border-radius:16px;padding:28px;box-shadow:0 10px 30px rgba(15,23,42,0.07);text-align:center;">' +
+    '<div style="display:inline-flex;align-items:center;justify-content:center;width:52px;height:52px;border-radius:14px;background:' +
+    bg +
+    ";color:" +
+    color +
+    ';font-size:26px;font-weight:800;margin-bottom:14px;">' +
+    (tone === "success" ? "&#10003;" : tone === "error" ? "&#10005;" : "&#8505;") +
+    "</div>" +
+    '<h1 style="margin:0 0 8px;font-size:21px;font-weight:800;color:#0f172a;">' +
+    escapeHtml(heading) +
+    "</h1>" +
+    '<p style="margin:0 0 16px;font-size:14px;color:#475569;line-height:1.55;">' +
+    escapeHtml(message) +
+    "</p>" +
+    (extraHtml || "") +
+    '<p style="margin:18px 0 0;font-size:12px;color:#94a3b8;">You may close this tab now.</p>' +
+    "</div></body></html>";
+
+  return HtmlService.createHtmlOutput(html)
+    .setTitle(title)
+    .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
+}
+
+function handleEmailActionGet(params) {
+  const kind = String(params.kind || "");
+  const id = String(params.id || "");
+  const decision = String(params.decision || "");
+  const token = String(params.token || "");
+
+  if (
+    !kind ||
+    !id ||
+    !decision ||
+    !verifyEmailActionToken(kind, id, decision, token)
+  ) {
+    return renderActionHtmlPage(
+      "Invalid Link",
+      "Invalid or Expired Link",
+      "This approval link could not be verified. Please check your latest email or review the request in the Admin Dashboard.",
+      "error"
+    );
+  }
+
+  const data = readAllData();
+  const settings = data.settings || {};
+  const coopName = String(settings.coopName || "PSL Cooperative");
+  const sym = settings.currencySymbol || "₱";
+  const shareValue = Number(settings.shareValue) || 500;
+
+  const memberById = {};
+  (data.members || []).forEach(function (m) {
+    memberById[String(m.id)] = m;
+  });
+
+  if (kind === "share") {
+    var shareTarget = null;
+    for (var i = 0; i < data.shares.length; i++) {
+      if (String(data.shares[i].id) === id) {
+        shareTarget = data.shares[i];
+        break;
+      }
+    }
+    if (!shareTarget) {
+      return renderActionHtmlPage(
+        coopName,
+        "Request Not Found",
+        "This share deposit record no longer exists in Google Sheets.",
+        "error"
+      );
+    }
+    if (shareTarget.status !== "pending") {
+      return renderActionHtmlPage(
+        coopName,
+        "Already Processed",
+        "This share deposit request was already marked as " +
+          String(shareTarget.status).toUpperCase() +
+          ".",
+        "info"
+      );
+    }
+
+    const nextStatus = decision === "approve" ? "approved" : "rejected";
+    shareTarget.status = nextStatus;
+    writeSheetObjects(
+      SHEETS.SHARES,
+      [
+        "id",
+        "memberId",
+        "type",
+        "shares",
+        "unitValue",
+        "date",
+        "notes",
+        "status",
+        "attachmentUrl",
+        "attachmentName",
+      ],
+      data.shares
+    );
+
+    const member = memberById[String(shareTarget.memberId)] || {};
+    const amountLabel =
+      "+" +
+      Number(shareTarget.shares || 0) +
+      " share(s) (" +
+      formatMoneyGas(Number(shareTarget.shares || 0) * shareValue, sym) +
+      ")";
+
+    try {
+      sendMemberStatusEmail({
+        settings: settings,
+        memberEmail: member.email,
+        memberName: member.name,
+        title:
+          nextStatus === "approved"
+            ? "Share Deposit Confirmed"
+            : "Share Deposit Not Approved",
+        message:
+          nextStatus === "approved"
+            ? "Your share deposit has been verified and confirmed."
+            : "Your share deposit request was not approved. Please contact a cooperative officer.",
+        amountLabel: amountLabel,
+        tone: nextStatus === "approved" ? "success" : "error",
+      });
+    } catch (mailErr) {
+      Logger.log("Member email failed: " + mailErr);
+    }
+
+    return renderActionHtmlPage(
+      coopName,
+      nextStatus === "approved"
+        ? "Share Deposit Confirmed"
+        : "Share Deposit Rejected",
+      (member.name || "Member") +
+        " — " +
+        amountLabel +
+        " has been updated in Google Sheets" +
+        (member.email ? " and the member has been notified via email." : "."),
+      nextStatus === "approved" ? "success" : "error"
+    );
+  }
+
+  if (kind === "loan" || kind === "repayment") {
+    var loanTarget = null;
+    for (var j = 0; j < data.loans.length; j++) {
+      if (String(data.loans[j].id) === id) {
+        loanTarget = data.loans[j];
+        break;
+      }
+    }
+    if (!loanTarget) {
+      return renderActionHtmlPage(
+        coopName,
+        "Request Not Found",
+        "This loan/repayment record no longer exists in Google Sheets.",
+        "error"
+      );
+    }
+
+    const member = memberById[String(loanTarget.memberId)] || {};
+    const amountLabel = formatMoneyGas(loanTarget.amount, sym);
+
+    // Optional due date update right after 1-click approval
+    if (kind === "loan" && decision === "updateDue") {
+      const newDue = String(params.dueDate || "").trim();
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(newDue)) {
+        return renderActionHtmlPage(
+          coopName,
+          "Invalid Due Date",
+          "Please select a valid date (YYYY-MM-DD).",
+          "error"
+        );
+      }
+      loanTarget.dueDate = newDue;
+      if (member && member.id) {
+        member.loanDueLabel = newDue;
+        writeSheetObjects(
+          SHEETS.MEMBERS,
+          [
+            "id",
+            "memberCode",
+            "name",
+            "email",
+            "phone",
+            "joinedDate",
+            "status",
+            "loanDueLabel",
+            "isAdmin",
+          ],
+          data.members
+        );
+      }
+      writeSheetObjects(
+        SHEETS.LOANS,
+        [
+          "id",
+          "memberId",
+          "type",
+          "amount",
+          "status",
+          "date",
+          "dueDate",
+          "purpose",
+          "attachmentUrl",
+          "attachmentName",
+          "adminFeeNote",
+        ],
+        data.loans
+      );
+
+      try {
+        sendMemberStatusEmail({
+          settings: settings,
+          memberEmail: member.email,
+          memberName: member.name,
+          title: "Loan Due Date Updated",
+          message: "Your approved loan due date has been updated.",
+          amountLabel: amountLabel,
+          extraLine: "Updated Due Date: " + newDue,
+          tone: "info",
+        });
+      } catch (mailErr) {
+        Logger.log("Member due update email failed: " + mailErr);
+      }
+
+      return renderActionHtmlPage(
+        coopName,
+        "Due Date Updated",
+        (member.name || "Member") +
+          "'s " +
+          amountLabel +
+          " loan due date is now set to " +
+          newDue +
+          ".",
+        "success"
+      );
+    }
+
+    if (loanTarget.status !== "pending") {
+      return renderActionHtmlPage(
+        coopName,
+        "Already Processed",
+        "This request was already marked as " +
+          String(loanTarget.status).toUpperCase() +
+          ".",
+        "info"
+      );
+    }
+
+    const isApprove = decision === "approve";
+    const nextLoanStatus =
+      kind === "repayment"
+        ? isApprove
+          ? "paid"
+          : "rejected"
+        : isApprove
+        ? "approved"
+        : "rejected";
+
+    loanTarget.status = nextLoanStatus;
+
+    var assignedDue = "";
+    if (kind === "loan" && isApprove) {
+      assignedDue =
+        loanTarget.dueDate && /^\d{4}-\d{2}-\d{2}$/.test(String(loanTarget.dueDate))
+          ? String(loanTarget.dueDate)
+          : todayManilaYmd();
+      loanTarget.dueDate = assignedDue;
+      if (member && member.id) {
+        member.loanDueLabel = assignedDue;
+        writeSheetObjects(
+          SHEETS.MEMBERS,
+          [
+            "id",
+            "memberCode",
+            "name",
+            "email",
+            "phone",
+            "joinedDate",
+            "status",
+            "loanDueLabel",
+            "isAdmin",
+          ],
+          data.members
+        );
+      }
+    }
+
+    writeSheetObjects(
+      SHEETS.LOANS,
+      [
+        "id",
+        "memberId",
+        "type",
+        "amount",
+        "status",
+        "date",
+        "dueDate",
+        "purpose",
+        "attachmentUrl",
+        "attachmentName",
+        "adminFeeNote",
+      ],
+      data.loans
+    );
+
+    try {
+      sendMemberStatusEmail({
+        settings: settings,
+        memberEmail: member.email,
+        memberName: member.name,
+        title:
+          kind === "repayment"
+            ? isApprove
+              ? "Loan Repayment Confirmed"
+              : "Loan Repayment Not Confirmed"
+            : isApprove
+            ? "Loan Request Approved"
+            : "Loan Request Declined",
+        message:
+          kind === "repayment"
+            ? isApprove
+              ? "Your loan repayment has been confirmed and applied to your balance."
+              : "Your loan repayment proof could not be confirmed."
+            : isApprove
+            ? "Your loan request has been approved."
+            : "Your loan request was declined.",
+        amountLabel: amountLabel,
+        extraLine: assignedDue ? "Loan Due Date: " + assignedDue : "",
+        tone: isApprove ? "success" : "error",
+      });
+    } catch (mailErr) {
+      Logger.log("Member email failed: " + mailErr);
+    }
+
+    var extraDueForm = "";
+    if (kind === "loan" && isApprove) {
+      const baseUrl = getWebAppBaseUrl();
+      const updateToken = signEmailActionToken("loan", id, "updateDue");
+      if (baseUrl) {
+        extraDueForm =
+          '<form method="GET" action="' +
+          escapeHtml(baseUrl) +
+          '" style="margin-top:16px;padding-top:16px;border-top:1px solid #e2e8f0;text-align:left;">' +
+          '<input type="hidden" name="action" value="emailAction">' +
+          '<input type="hidden" name="kind" value="loan">' +
+          '<input type="hidden" name="id" value="' +
+          escapeHtml(id) +
+          '">' +
+          '<input type="hidden" name="decision" value="updateDue">' +
+          '<input type="hidden" name="token" value="' +
+          escapeHtml(updateToken) +
+          '">' +
+          '<label style="display:block;font-size:12px;font-weight:600;color:#334155;margin-bottom:6px;">Need a different due date? (Optional)</label>' +
+          '<div style="display:flex;gap:8px;">' +
+          '<input type="date" name="dueDate" value="' +
+          escapeHtml(assignedDue) +
+          '" required style="flex:1;padding:8px 10px;border:1px solid #cbd5e1;border-radius:8px;font-size:13px;">' +
+          '<button type="submit" style="background:#0f766e;color:#ffffff;border:none;border-radius:8px;padding:8px 14px;font-size:13px;font-weight:600;cursor:pointer;">Update</button>' +
+          "</div></form>";
+      }
+    }
+
+    return renderActionHtmlPage(
+      coopName,
+      kind === "repayment"
+        ? isApprove
+          ? "Repayment Confirmed"
+          : "Repayment Rejected"
+        : isApprove
+        ? "Loan Approved"
+        : "Loan Rejected",
+      (member.name || "Member") +
+        " — " +
+        amountLabel +
+        (assignedDue ? " (Due " + assignedDue + ")" : "") +
+        " has been saved to Google Sheets" +
+        (member.email ? " and the member has been emailed." : "."),
+      isApprove ? "success" : "error",
+      extraDueForm
+    );
+  }
+
+  return renderActionHtmlPage(
+    coopName,
+    "Unsupported Request",
+    "Unknown action type.",
+    "error"
   );
 }

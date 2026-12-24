@@ -476,7 +476,12 @@ export function MemberLedgerSheet({
                         }`}
                       >
                         <td className="px-3 py-2.5 whitespace-nowrap text-slate-600">
-                          {formatDate(row.date)}
+                          <div>{formatDate(row.date)}</div>
+                          {row.dueDate && (
+                            <div className="text-[10px] font-medium text-orange-700">
+                              Due {formatDate(row.dueDate)}
+                            </div>
+                          )}
                         </td>
                         <td
                           className={`px-3 py-2.5 text-right tabular-nums ${

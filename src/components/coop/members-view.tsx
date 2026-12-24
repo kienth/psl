@@ -12,11 +12,14 @@ import {
   Users,
   AlertCircle,
   MailPlus,
+  Coins,
+  Calendar,
+  ShieldCheck,
 } from "lucide-react";
 import { useCoop } from "@/context/coop-context";
 import { Member, MemberStatus } from "@/types/coop";
 import { isValidEmail, normalizeEmail } from "@/lib/member-auth";
-import { formatCurrency, formatDate, todayISO } from "@/lib/utils";
+import { formatCurrency, formatDate, formatDueDate, todayISO } from "@/lib/utils";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -56,8 +59,34 @@ export function MembersView() {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
+  const [sharesCount, setSharesCount] = useState("0");
+  const [loanDueDate, setLoanDueDate] = useState("");
   const [joinedDate, setJoinedDate] = useState(todayISO());
   const [status, setStatus] = useState<MemberStatus>("active");
+  const [isAdmin, setIsAdmin] = useState(false);
+
+  const summaryByMemberId = useMemo(
+    () => new Map(memberSummaries.map((s) => [s.member.id, s])),
+    [memberSummaries]
+  );
+
+  const latestLoanDueByMemberId = useMemo(() => {
+    const map = new Map<string, string>();
+    const sorted = [...data.loans]
+      .filter(
+        (l) =>
+          l.type === "loan" &&
+          (l.status === "approved" || l.status === "paid") &&
+          Boolean(l.dueDate?.trim())
+      )
+      .sort((a, b) => b.date.localeCompare(a.date));
+    sorted.forEach((l) => {
+      if (!map.has(l.memberId) && l.dueDate) {
+        map.set(l.memberId, l.dueDate);
+      }
+    });
+    return map;
+  }, [data.loans]);
 
   React.useEffect(() => {
     if (dialogOpen && focusEmailOnOpen) {
@@ -104,25 +133,37 @@ export function MembersView() {
     setName("");
     setEmail("");
     setPhone("");
+    setSharesCount("0");
+    setLoanDueDate("");
     setJoinedDate(todayISO());
     setStatus("active");
+    setIsAdmin(false);
     setFormError("");
     setFocusEmailOnOpen(false);
     setDialogOpen(true);
   };
 
   const openEdit = (m: Member, focusEmail = false) => {
+    const existingSummary = summaryByMemberId.get(m.id);
     setEditing(m);
     setMemberCode(m.memberCode);
     setName(m.name);
     setEmail(m.email);
     setPhone(m.phone);
+    setSharesCount(String(existingSummary?.totalShares ?? 0));
+    const currentDue =
+      m.loanDueLabel?.trim() || latestLoanDueByMemberId.get(m.id) || "";
+    setLoanDueDate(/^\d{4}-\d{2}-\d{2}$/.test(currentDue) ? currentDue : "");
     setJoinedDate(m.joinedDate);
     setStatus(m.status);
+    setIsAdmin(Boolean(m.isAdmin));
     setFormError("");
     setFocusEmailOnOpen(focusEmail);
     setDialogOpen(true);
   };
+
+  const parsedSharesInput = Math.max(0, Math.floor(Number(sharesCount) || 0));
+  const computedShareCapital = parsedSharesInput * data.settings.shareValue;
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -137,6 +178,10 @@ export function MembersView() {
     }
     if (!normalizedEmail || !isValidEmail(normalizedEmail)) {
       setFormError("Please enter a valid login email address for this member.");
+      return;
+    }
+    if (!Number.isFinite(Number(sharesCount)) || Number(sharesCount) < 0) {
+      setFormError("Shares must be 0 or greater.");
       return;
     }
 
@@ -154,24 +199,53 @@ export function MembersView() {
     }
 
     if (editing) {
-      updateMember({
-        ...editing,
-        memberCode: memberCode.trim() || editing.memberCode,
-        name: trimmedName,
-        email: normalizedEmail,
-        phone: phone.trim(),
-        joinedDate,
-        status,
-      });
+      const existingSummary = summaryByMemberId.get(editing.id);
+      const currentShares = existingSummary?.totalShares ?? 0;
+      const shareDelta = parsedSharesInput - currentShares;
+
+      if (shareDelta < 0 && existingSummary) {
+        const newCapital = parsedSharesInput * data.settings.shareValue;
+        const minRequiredCapital =
+          existingSummary.activeLoanBalance / data.settings.maxLoanMultiplier;
+        if (newCapital < minRequiredCapital) {
+          setFormError(
+            `Cannot reduce shares to ${parsedSharesInput}: member has ${formatCurrency(
+              existingSummary.activeLoanBalance,
+              sym
+            )} in active loans that require share collateral.`
+          );
+          return;
+        }
+      }
+
+      updateMember(
+        {
+          ...editing,
+          memberCode: memberCode.trim() || editing.memberCode,
+          name: trimmedName,
+          email: normalizedEmail,
+          phone: phone.trim(),
+          joinedDate,
+          status,
+          loanDueLabel: loanDueDate.trim() || editing.loanDueLabel,
+          isAdmin,
+        },
+        shareDelta
+      );
     } else {
-      addMember({
-        memberCode: memberCode.trim() || nextCode(),
-        name: trimmedName,
-        email: normalizedEmail,
-        phone: phone.trim(),
-        joinedDate,
-        status,
-      });
+      addMember(
+        {
+          memberCode: memberCode.trim() || nextCode(),
+          name: trimmedName,
+          email: normalizedEmail,
+          phone: phone.trim(),
+          joinedDate,
+          status,
+          loanDueLabel: loanDueDate.trim() || undefined,
+          isAdmin,
+        },
+        parsedSharesInput
+      );
     }
     setDialogOpen(false);
   };
@@ -288,6 +362,7 @@ export function MembersView() {
                       <TableHead className="text-right">Shares</TableHead>
                       <TableHead className="text-right">Share Capital</TableHead>
                       <TableHead className="text-right">Loan Balance</TableHead>
+                      <TableHead>Loan Due Date</TableHead>
                       <TableHead className="text-right">Loanable</TableHead>
                       <TableHead className="text-right">Actions</TableHead>
                     </TableRow>
@@ -299,7 +374,20 @@ export function MembersView() {
                           <div className="flex items-center gap-2.5">
                             <MemberAvatar name={s.member.name} size="sm" />
                             <div>
-                              <div className="font-medium">{s.member.name}</div>
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <span className="font-medium">
+                                  {s.member.name}
+                                </span>
+                                {s.member.isAdmin && (
+                                  <Badge
+                                    variant="info"
+                                    className="gap-1 text-[10px] px-1.5 py-0"
+                                  >
+                                    <ShieldCheck className="h-2.5 w-2.5" />{" "}
+                                    Admin
+                                  </Badge>
+                                )}
+                              </div>
                               <div className="text-xs text-muted-foreground">
                                 {s.member.memberCode} • Joined{" "}
                                 {formatDate(s.member.joinedDate)}
@@ -352,6 +440,21 @@ export function MembersView() {
                         <TableCell className="text-right font-medium tabular-nums">
                           {formatCurrency(s.activeLoanBalance, sym)}
                         </TableCell>
+                        <TableCell className="whitespace-nowrap text-xs">
+                          {(() => {
+                            const due =
+                              s.member.loanDueLabel?.trim() ||
+                              latestLoanDueByMemberId.get(s.member.id);
+                            return due ? (
+                              <span className="inline-flex items-center gap-1 rounded-md border border-border/70 bg-muted/40 px-2 py-0.5 font-medium text-foreground/85">
+                                <Calendar className="h-3 w-3 text-primary" />
+                                {formatDueDate(due)}
+                              </span>
+                            ) : (
+                              <span className="text-muted-foreground">—</span>
+                            );
+                          })()}
+                        </TableCell>
                         <TableCell className="text-right text-muted-foreground tabular-nums">
                           {formatCurrency(s.remainingLoanable, sym)}
                         </TableCell>
@@ -400,7 +503,7 @@ export function MembersView() {
                       <div className="flex items-center gap-2.5">
                         <MemberAvatar name={s.member.name} size="sm" />
                         <div>
-                          <div className="flex items-center gap-2">
+                          <div className="flex flex-wrap items-center gap-1.5">
                             <span className="font-semibold text-sm">
                               {s.member.name}
                             </span>
@@ -413,6 +516,14 @@ export function MembersView() {
                             >
                               {s.member.status}
                             </Badge>
+                            {s.member.isAdmin && (
+                              <Badge
+                                variant="info"
+                                className="gap-1 text-[10px] px-1.5 py-0"
+                              >
+                                <ShieldCheck className="h-2.5 w-2.5" /> Admin
+                              </Badge>
+                            )}
                           </div>
                           <div className="text-xs text-muted-foreground mt-0.5">
                             {s.member.memberCode} • Joined{" "}
@@ -468,6 +579,17 @@ export function MembersView() {
                           <Phone className="h-3 w-3" /> {s.member.phone}
                         </span>
                       )}
+                      {(() => {
+                        const due =
+                          s.member.loanDueLabel?.trim() ||
+                          latestLoanDueByMemberId.get(s.member.id);
+                        return due ? (
+                          <span className="inline-flex items-center gap-1 font-medium text-foreground/85">
+                            <Calendar className="h-3 w-3 text-primary" /> Due:{" "}
+                            {formatDueDate(due)}
+                          </span>
+                        ) : null;
+                      })()}
                     </div>
 
                     <div className="grid grid-cols-3 gap-2 text-xs">
@@ -590,16 +712,92 @@ export function MembersView() {
             </div>
           </div>
 
-          <div className="space-y-1.5">
-            <Label htmlFor="mem-joined">Joined Date</Label>
-            <Input
-              id="mem-joined"
-              type="date"
-              value={joinedDate}
-              onChange={(e) => setJoinedDate(e.target.value)}
-              required
-            />
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div className="space-y-1.5">
+              <Label htmlFor="mem-shares">Member Shares</Label>
+              <div className="relative">
+                <Coins className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                <Input
+                  id="mem-shares"
+                  type="number"
+                  min={0}
+                  step={1}
+                  value={sharesCount}
+                  onChange={(e) => setSharesCount(e.target.value)}
+                  placeholder="0"
+                  className="pl-9 tabular-nums"
+                  required
+                />
+              </div>
+              <p className="text-[11px] text-muted-foreground tabular-nums">
+                Capital:{" "}
+                <span className="font-semibold text-emerald-700">
+                  {formatCurrency(computedShareCapital, sym)}
+                </span>{" "}
+                ({formatCurrency(data.settings.shareValue, sym)} / share)
+              </p>
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="mem-joined">Joined Date</Label>
+              <Input
+                id="mem-joined"
+                type="date"
+                value={joinedDate}
+                onChange={(e) => setJoinedDate(e.target.value)}
+                required
+              />
+            </div>
           </div>
+
+          <div className="space-y-1.5">
+            <Label htmlFor="mem-due">Loan Due Date (Optional)</Label>
+            <div className="relative">
+              <Calendar className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+              <Input
+                id="mem-due"
+                type="date"
+                value={loanDueDate}
+                onChange={(e) => setLoanDueDate(e.target.value)}
+                className="pl-9"
+              />
+            </div>
+            <p className="text-[11px] text-muted-foreground">
+              Automatically updated whenever a loan is approved for this member.
+              {editing?.loanDueLabel &&
+                !/^\d{4}-\d{2}-\d{2}$/.test(editing.loanDueLabel) && (
+                  <> Current schedule: {editing.loanDueLabel}</>
+                )}
+            </p>
+          </div>
+
+          <label
+            htmlFor="mem-is-admin"
+            className={`flex items-start gap-3 rounded-xl border p-3.5 text-xs cursor-pointer transition-all select-none ${
+              isAdmin
+                ? "border-teal-300 bg-teal-50/70"
+                : "border-border/80 bg-muted/30 hover:bg-muted/50"
+            }`}
+          >
+            <input
+              id="mem-is-admin"
+              type="checkbox"
+              checked={isAdmin}
+              onChange={(e) => setIsAdmin(e.target.checked)}
+              className="mt-0.5 h-4 w-4 rounded border-input accent-teal-700 cursor-pointer"
+            />
+            <span className="space-y-0.5 leading-snug">
+              <span className="flex items-center gap-1.5 font-semibold text-foreground">
+                <ShieldCheck className="h-3.5 w-3.5 text-primary" />
+                Assign as Admin / Officer
+              </span>
+              <span className="block text-muted-foreground">
+                Unifies this member&apos;s portal with the Admin Dashboard
+                (Overview, Members, Shares, Loans &amp; Settings) under one
+                email + PIN login, and sends admin request approval emails to
+                their email.
+              </span>
+            </span>
+          </label>
 
           <div className="flex justify-end gap-2 pt-2">
             <Button

@@ -4,25 +4,18 @@ import React, { useMemo, useState } from "react";
 import {
   ArrowDownLeft,
   ArrowUpRight,
-  Pencil,
-  Trash2,
-  AlertCircle,
   Coins,
   Check,
   X,
   Paperclip,
 } from "lucide-react";
 import { useCoop } from "@/context/coop-context";
-import { ShareTransaction, ShareTxType } from "@/types/coop";
-import { formatCurrency, formatDate, todayISO } from "@/lib/utils";
+import { ShareTxType } from "@/types/coop";
+import { formatCurrency, formatDate } from "@/lib/utils";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
-import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
-import { Dialog } from "@/components/ui/dialog";
 import { MemberAvatar } from "@/components/ui/avatar";
 import { EmptyState } from "@/components/ui/empty-state";
 import {
@@ -39,31 +32,14 @@ import {
 } from "@/components/ui/table";
 
 export function SharesView() {
-  const {
-    data,
-    memberSummaries,
-    stats,
-    updateShareTx,
-    deleteShareTx,
-    updateShareStatus,
-  } = useCoop();
+  const { data, memberSummaries, stats, updateShareStatus } = useCoop();
   const sym = data.settings.currencySymbol;
   const shareValue = data.settings.shareValue;
 
   const [memberFilter, setMemberFilter] = useState("all");
   const [typeFilter, setTypeFilter] = useState<"all" | ShareTxType>("all");
-
-  const [dialogOpen, setDialogOpen] = useState(false);
-  const [editing, setEditing] = useState<ShareTransaction | null>(null);
   const [viewingReceipt, setViewingReceipt] =
     useState<ReceiptAttachment | null>(null);
-
-  const [memberId, setMemberId] = useState("");
-  const [type, setType] = useState<ShareTxType>("in");
-  const [shares, setShares] = useState("1");
-  const [date, setDate] = useState(todayISO());
-  const [notes, setNotes] = useState("");
-  const [error, setError] = useState("");
 
   const memberMap = useMemo(
     () => new Map(memberSummaries.map((s) => [s.member.id, s])),
@@ -95,82 +71,6 @@ export function SharesView() {
     [data.shares]
   );
 
-  const openEdit = (tx: ShareTransaction) => {
-    setEditing(tx);
-    setMemberId(tx.memberId);
-    setType(tx.type);
-    setShares(String(tx.shares));
-    setDate(tx.date);
-    setNotes(tx.notes);
-    setError("");
-    setDialogOpen(true);
-  };
-
-  const selectedSummary = memberMap.get(memberId);
-  const parsedShares = Math.max(0, Math.floor(Number(shares) || 0));
-  const computedAmount = parsedShares * shareValue;
-
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    setError("");
-
-    if (!memberId) {
-      setError("Please select a member.");
-      return;
-    }
-    if (parsedShares <= 0) {
-      setError("Number of shares must be at least 1.");
-      return;
-    }
-
-    // Validate withdrawal doesn't drop member below 0 shares or below active loan coverage
-    if (type === "out" && selectedSummary) {
-      const priorAdjustment =
-        editing && editing.memberId === memberId
-          ? editing.type === "out"
-            ? editing.shares
-            : -editing.shares
-          : 0;
-      const availableShares = selectedSummary.totalShares + priorAdjustment;
-      if (parsedShares > availableShares) {
-        setError(
-          `Member only has ${availableShares} share(s) available to withdraw.`
-        );
-        return;
-      }
-      const remainingCapital = (availableShares - parsedShares) * shareValue;
-      const minRequiredCapital =
-        selectedSummary.activeLoanBalance / data.settings.maxLoanMultiplier;
-      if (remainingCapital < minRequiredCapital) {
-        setError(
-          `Cannot withdraw: member has ${formatCurrency(
-            selectedSummary.activeLoanBalance,
-            sym
-          )} in active loans that require share collateral.`
-        );
-        return;
-      }
-    }
-
-    if (!editing) return;
-    updateShareTx({
-      ...editing,
-      memberId,
-      type,
-      shares: parsedShares,
-      unitValue: shareValue,
-      date,
-      notes: notes.trim(),
-    });
-    setDialogOpen(false);
-  };
-
-  const handleDelete = (tx: ShareTransaction) => {
-    if (window.confirm("Delete this share transaction?")) {
-      deleteShareTx(tx.id);
-    }
-  };
-
   return (
     <div className="space-y-6">
       {/* Header */}
@@ -195,11 +95,11 @@ export function SharesView() {
               <div className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                 Total Shares In
               </div>
-              <div className="text-2xl font-bold tracking-tight text-emerald-700">
+              <div className="text-2xl font-bold tracking-tight text-emerald-700 tabular-nums">
                 +{totalIn.toLocaleString()}{" "}
                 <span className="text-base font-semibold">shares</span>
               </div>
-              <div className="text-xs text-muted-foreground">
+              <div className="text-xs text-muted-foreground tabular-nums">
                 {formatCurrency(totalIn * shareValue, sym)} deposited
               </div>
             </div>
@@ -218,11 +118,11 @@ export function SharesView() {
               <div className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                 Total Shares Out
               </div>
-              <div className="text-2xl font-bold tracking-tight text-rose-600">
+              <div className="text-2xl font-bold tracking-tight text-rose-600 tabular-nums">
                 -{totalOut.toLocaleString()}{" "}
                 <span className="text-base font-semibold">shares</span>
               </div>
-              <div className="text-xs text-muted-foreground">
+              <div className="text-xs text-muted-foreground tabular-nums">
                 {formatCurrency(totalOut * shareValue, sym)} withdrawn
               </div>
             </div>
@@ -241,10 +141,10 @@ export function SharesView() {
               <div className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                 Net Share Capital
               </div>
-              <div className="text-2xl font-bold tracking-tight text-foreground">
+              <div className="text-2xl font-bold tracking-tight text-foreground tabular-nums">
                 {formatCurrency(stats.totalShareCapital, sym)}
               </div>
-              <div className="text-xs text-muted-foreground">
+              <div className="text-xs text-muted-foreground tabular-nums">
                 {stats.totalShares.toLocaleString()} active shares
               </div>
             </div>
@@ -324,13 +224,15 @@ export function SharesView() {
                       <TableHead className="text-right">Shares</TableHead>
                       <TableHead className="text-right">Amount</TableHead>
                       <TableHead>Notes</TableHead>
-                      <TableHead className="text-right">Actions</TableHead>
+                      <TableHead className="text-right">Review</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
                     {filtered.map((tx) => {
                       const summary = memberMap.get(tx.memberId);
                       const amount = tx.shares * shareValue;
+                      const hasReviewActions =
+                        Boolean(tx.attachmentUrl) || tx.status === "pending";
                       return (
                         <TableRow key={tx.id}>
                           <TableCell className="whitespace-nowrap text-muted-foreground">
@@ -346,7 +248,7 @@ export function SharesView() {
                                 <div className="font-medium">
                                   {summary?.member.name ?? "Unknown"}
                                 </div>
-                                <div className="text-xs text-muted-foreground">
+                                <div className="text-xs font-mono text-muted-foreground">
                                   {summary?.member.memberCode}
                                 </div>
                               </div>
@@ -371,12 +273,12 @@ export function SharesView() {
                               )}
                             </div>
                           </TableCell>
-                          <TableCell className="text-right font-medium">
+                          <TableCell className="text-right font-medium tabular-nums">
                             {tx.type === "in" ? "+" : "-"}
                             {tx.shares}
                           </TableCell>
                           <TableCell
-                            className={`text-right font-semibold ${
+                            className={`text-right font-semibold tabular-nums ${
                               tx.type === "in"
                                 ? "text-emerald-700"
                                 : "text-rose-700"
@@ -389,61 +291,53 @@ export function SharesView() {
                             {tx.notes || "—"}
                           </TableCell>
                           <TableCell className="text-right">
-                            <div className="inline-flex items-center gap-1">
-                              {tx.attachmentUrl && (
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    setViewingReceipt({
-                                      url: tx.attachmentUrl!,
-                                      name: tx.attachmentName || "Share Receipt",
-                                    })
-                                  }
-                                  className="inline-flex h-7 items-center gap-1 rounded-md border px-2 text-xs font-medium text-teal-700 hover:bg-teal-50 cursor-pointer"
-                                >
-                                  <Paperclip className="h-3 w-3" /> Receipt
-                                </button>
-                              )}
-                              {tx.status === "pending" && (
-                                <>
-                                  <Button
-                                    size="sm"
-                                    variant="success"
+                            {hasReviewActions ? (
+                              <div className="inline-flex items-center gap-1">
+                                {tx.attachmentUrl && (
+                                  <button
+                                    type="button"
                                     onClick={() =>
-                                      updateShareStatus(tx.id, "approved")
+                                      setViewingReceipt({
+                                        url: tx.attachmentUrl!,
+                                        name:
+                                          tx.attachmentName || "Share Receipt",
+                                      })
                                     }
-                                    className="h-7 px-2 text-xs"
+                                    className="inline-flex h-7 items-center gap-1 rounded-md border px-2 text-xs font-medium text-teal-700 hover:bg-teal-50 cursor-pointer"
                                   >
-                                    <Check className="h-3.5 w-3.5" />
-                                  </Button>
-                                  <Button
-                                    size="sm"
-                                    variant="outline"
-                                    onClick={() =>
-                                      updateShareStatus(tx.id, "rejected")
-                                    }
-                                    className="h-7 px-2 text-xs text-rose-700"
-                                  >
-                                    <X className="h-3.5 w-3.5" />
-                                  </Button>
-                                </>
-                              )}
-                              <Button
-                                size="icon"
-                                variant="ghost"
-                                onClick={() => openEdit(tx)}
-                              >
-                                <Pencil className="h-4 w-4" />
-                              </Button>
-                              <Button
-                                size="icon"
-                                variant="ghost"
-                                onClick={() => handleDelete(tx)}
-                                className="text-rose-600 hover:bg-rose-50"
-                              >
-                                <Trash2 className="h-4 w-4" />
-                              </Button>
-                            </div>
+                                    <Paperclip className="h-3 w-3" /> Receipt
+                                  </button>
+                                )}
+                                {tx.status === "pending" && (
+                                  <>
+                                    <Button
+                                      size="sm"
+                                      variant="success"
+                                      onClick={() =>
+                                        updateShareStatus(tx.id, "approved")
+                                      }
+                                      className="h-7 px-2 text-xs"
+                                    >
+                                      <Check className="h-3.5 w-3.5" /> Confirm
+                                    </Button>
+                                    <Button
+                                      size="sm"
+                                      variant="outline"
+                                      onClick={() =>
+                                        updateShareStatus(tx.id, "rejected")
+                                      }
+                                      className="h-7 px-2 text-xs text-rose-700 hover:bg-rose-50"
+                                    >
+                                      <X className="h-3.5 w-3.5" /> Reject
+                                    </Button>
+                                  </>
+                                )}
+                              </div>
+                            ) : (
+                              <span className="text-xs text-muted-foreground">
+                                —
+                              </span>
+                            )}
                           </TableCell>
                         </TableRow>
                       );
@@ -529,55 +423,26 @@ export function SharesView() {
                         </p>
                       )}
 
-                      <div className="flex items-center justify-between gap-2 pt-0.5">
-                        {tx.status === "pending" ? (
-                          <div className="flex items-center gap-2 flex-1">
-                            <Button
-                              size="sm"
-                              variant="success"
-                              onClick={() =>
-                                updateShareStatus(tx.id, "approved")
-                              }
-                              className="flex-1 h-8 text-xs"
-                            >
-                              <Check className="h-3.5 w-3.5" /> Confirm
-                            </Button>
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              onClick={() =>
-                                updateShareStatus(tx.id, "rejected")
-                              }
-                              className="flex-1 h-8 text-xs text-rose-700 hover:bg-rose-50"
-                            >
-                              <X className="h-3.5 w-3.5" /> Reject
-                            </Button>
-                          </div>
-                        ) : (
-                          <span className="text-[11px] text-muted-foreground">
-                            1 share = {formatCurrency(shareValue, sym)}
-                          </span>
-                        )}
-                        <div className="flex items-center gap-1 shrink-0">
+                      {tx.status === "pending" && (
+                        <div className="flex items-center gap-2 pt-0.5">
                           <Button
-                            size="icon"
-                            variant="ghost"
-                            onClick={() => openEdit(tx)}
-                            aria-label="Edit transaction"
+                            size="sm"
+                            variant="success"
+                            onClick={() => updateShareStatus(tx.id, "approved")}
+                            className="flex-1 h-8 text-xs"
                           >
-                            <Pencil className="h-3.5 w-3.5" />
+                            <Check className="h-3.5 w-3.5" /> Confirm
                           </Button>
                           <Button
-                            size="icon"
-                            variant="ghost"
-                            onClick={() => handleDelete(tx)}
-                            className="text-rose-600"
-                            aria-label="Delete transaction"
+                            size="sm"
+                            variant="outline"
+                            onClick={() => updateShareStatus(tx.id, "rejected")}
+                            className="flex-1 h-8 text-xs text-rose-700 hover:bg-rose-50"
                           >
-                            <Trash2 className="h-3.5 w-3.5" />
+                            <X className="h-3.5 w-3.5" /> Reject
                           </Button>
                         </div>
-                      </div>
+                      )}
                     </div>
                   );
                 })}
@@ -586,113 +451,6 @@ export function SharesView() {
           )}
         </div>
       </Card>
-
-      {/* Edit Share Dialog */}
-      <Dialog
-        open={dialogOpen}
-        onOpenChange={setDialogOpen}
-        title="Edit Share Transaction"
-        description={`1 share = ${formatCurrency(shareValue, sym)}`}
-      >
-        <form onSubmit={handleSubmit} className="space-y-4">
-          {error && (
-            <div className="flex items-start gap-2 rounded-md border border-rose-200 bg-rose-50 p-3 text-xs text-rose-700">
-              <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
-              <span>{error}</span>
-            </div>
-          )}
-
-          <div className="space-y-1.5">
-            <Label htmlFor="sh-member">Member</Label>
-            <Select
-              id="sh-member"
-              value={memberId}
-              onChange={(e) => setMemberId(e.target.value)}
-              required
-            >
-              {data.members.map((m) => (
-                <option key={m.id} value={m.id}>
-                  {m.name} ({m.memberCode})
-                </option>
-              ))}
-            </Select>
-            {selectedSummary && (
-              <p className="text-xs text-muted-foreground">
-                Current: {selectedSummary.totalShares} shares (
-                {formatCurrency(selectedSummary.shareCapital, sym)}) • Active
-                Loans: {formatCurrency(selectedSummary.activeLoanBalance, sym)}
-              </p>
-            )}
-          </div>
-
-          <div className="grid grid-cols-2 gap-4">
-            <div className="space-y-1.5">
-              <Label htmlFor="sh-type">Transaction Type</Label>
-              <Select
-                id="sh-type"
-                value={type}
-                onChange={(e) => setType(e.target.value as ShareTxType)}
-              >
-                <option value="in">Deposit (Add Shares)</option>
-                <option value="out">Withdrawal (Deduct)</option>
-              </Select>
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="sh-count">Number of Shares</Label>
-              <Input
-                id="sh-count"
-                type="number"
-                min={1}
-                step={1}
-                value={shares}
-                onChange={(e) => setShares(e.target.value)}
-                required
-              />
-            </div>
-          </div>
-
-          <div className="rounded-lg border bg-muted/40 p-3 flex items-center justify-between">
-            <span className="text-xs text-muted-foreground">
-              Total Equivalent ({parsedShares} × {formatCurrency(shareValue, sym)})
-            </span>
-            <span className="text-base font-bold text-primary">
-              {formatCurrency(computedAmount, sym)}
-            </span>
-          </div>
-
-          <div className="space-y-1.5">
-            <Label htmlFor="sh-date">Transaction Date</Label>
-            <Input
-              id="sh-date"
-              type="date"
-              value={date}
-              onChange={(e) => setDate(e.target.value)}
-              required
-            />
-          </div>
-
-          <div className="space-y-1.5">
-            <Label htmlFor="sh-notes">Notes</Label>
-            <Textarea
-              id="sh-notes"
-              value={notes}
-              onChange={(e) => setNotes(e.target.value)}
-              placeholder="e.g., Monthly share contribution, OR #1024"
-            />
-          </div>
-
-          <div className="flex justify-end gap-2 pt-2">
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => setDialogOpen(false)}
-            >
-              Cancel
-            </Button>
-            <Button type="submit">Save Changes</Button>
-          </div>
-        </form>
-      </Dialog>
 
       <ReceiptDialog
         attachment={viewingReceipt}

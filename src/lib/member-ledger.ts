@@ -1,4 +1,5 @@
 import { CoopSettings, LoanTransaction, ShareTransaction } from "@/types/coop";
+import { formatDueDate } from "@/lib/utils";
 
 export const FISCAL_MONTHS = [
   { index: 11, label: "DECEMBER" },
@@ -29,6 +30,7 @@ export interface ShareMonthRow {
 export interface LoanLedgerRow {
   id: string;
   date: string;
+  dueDate?: string;
   principalAmount: number;
   interest: number;
   total: number;
@@ -85,10 +87,20 @@ export function buildMemberLedger(
   const shareValue = settings.shareValue || 500;
   const interestRatePct = settings.monthlyInterestRate ?? 3;
   const adminFeeRatePct = settings.adminFeeRate ?? 1;
-  const dueDateLabel =
-    dueDateLabelOverride?.trim() ||
-    settings.loanDueDayLabel ||
-    "Every 4th of the Month";
+
+  // Derive member's due date from their latest approved loan's dueDate or member's assigned due date
+  const latestApprovedLoanWithDue = [...memberLoans]
+    .filter(
+      (l) =>
+        l.type === "loan" &&
+        (l.status === "approved" || l.status === "paid") &&
+        Boolean(l.dueDate?.trim())
+    )
+    .sort((a, b) => b.date.localeCompare(a.date))[0];
+
+  const rawDue =
+    latestApprovedLoanWithDue?.dueDate || dueDateLabelOverride?.trim() || "";
+  const dueDateLabel = rawDue ? formatDueDate(rawDue) : "Per Approved Loan";
 
   // Confirmed shares only
   const confirmedShares = memberShares.filter(
@@ -190,6 +202,7 @@ export function buildMemberLedger(
       loanRows.push({
         id: tx.id,
         date: tx.date,
+        dueDate: tx.dueDate,
         principalAmount: principal,
         interest,
         total: rowTotal,

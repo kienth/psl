@@ -4,33 +4,32 @@ import React, { useMemo, useState } from "react";
 import {
   Check,
   X,
-  Pencil,
-  Trash2,
-  AlertCircle,
   ArrowDownLeft,
   ArrowUpRight,
   Clock,
   HandCoins,
   CheckCircle2,
   Paperclip,
+  Eye,
 } from "lucide-react";
 import { useCoop } from "@/context/coop-context";
 import { LoanStatus, LoanTransaction, LoanTxType } from "@/types/coop";
-import { formatCurrency, formatDate, todayISO } from "@/lib/utils";
+import { formatCurrency, formatDate } from "@/lib/utils";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
-import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
-import { Dialog } from "@/components/ui/dialog";
 import { MemberAvatar } from "@/components/ui/avatar";
 import { EmptyState } from "@/components/ui/empty-state";
 import {
   ReceiptAttachment,
   ReceiptDialog,
 } from "@/components/coop/receipt-dialog";
+import {
+  ApproveLoanDialog,
+  ApprovingLoanTarget,
+} from "@/components/coop/approve-loan-dialog";
+import { LoanDetailsDialog } from "@/components/coop/loan-details-dialog";
 import {
   Table,
   TableBody,
@@ -68,33 +67,18 @@ function statusBadge(status: LoanStatus, type: LoanTxType) {
 }
 
 export function LoansView() {
-  const {
-    data,
-    memberSummaries,
-    stats,
-    updateLoanTx,
-    deleteLoanTx,
-    updateLoanStatus,
-  } = useCoop();
+  const { data, memberSummaries, stats, updateLoanStatus } = useCoop();
   const sym = data.settings.currencySymbol;
-  const yearEnd = `${data.settings.fiscalYear}-12-31`;
 
   const [subTab, setSubTab] = useState<SubTab>("pending");
   const [memberFilter, setMemberFilter] = useState("all");
-
-  const [dialogOpen, setDialogOpen] = useState(false);
-  const [editing, setEditing] = useState<LoanTransaction | null>(null);
   const [viewingReceipt, setViewingReceipt] =
     useState<ReceiptAttachment | null>(null);
-
-  const [memberId, setMemberId] = useState("");
-  const [type, setType] = useState<LoanTxType>("loan");
-  const [amount, setAmount] = useState("");
-  const [status, setStatus] = useState<LoanStatus>("pending");
-  const [date, setDate] = useState(todayISO());
-  const [dueDate, setDueDate] = useState(yearEnd);
-  const [purpose, setPurpose] = useState("");
-  const [error, setError] = useState("");
+  const [approvingLoan, setApprovingLoan] =
+    useState<ApprovingLoanTarget | null>(null);
+  const [selectedLoan, setSelectedLoan] = useState<LoanTransaction | null>(
+    null
+  );
 
   const memberMap = useMemo(
     () => new Map(memberSummaries.map((s) => [s.member.id, s])),
@@ -121,83 +105,6 @@ export function LoansView() {
       });
   }, [data.loans, memberFilter, subTab]);
 
-  const openEdit = (tx: LoanTransaction) => {
-    setEditing(tx);
-    setMemberId(tx.memberId);
-    setType(tx.type);
-    setAmount(String(tx.amount));
-    setStatus(tx.status);
-    setDate(tx.date);
-    setDueDate(tx.dueDate || yearEnd);
-    setPurpose(tx.purpose);
-    setError("");
-    setDialogOpen(true);
-  };
-
-  const selectedSummary = memberMap.get(memberId);
-
-  const availableLoanableForForm = useMemo(() => {
-    if (!selectedSummary) return 0;
-    let base = selectedSummary.remainingLoanable;
-    if (
-      editing &&
-      editing.memberId === memberId &&
-      editing.type === "loan" &&
-      (editing.status === "approved" || editing.status === "pending")
-    ) {
-      base += editing.amount;
-    }
-    return Math.max(0, base);
-  }, [selectedSummary, editing, memberId]);
-
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    setError("");
-
-    const numAmount = Number(amount);
-    if (!memberId) {
-      setError("Please select a member.");
-      return;
-    }
-    if (!Number.isFinite(numAmount) || numAmount <= 0) {
-      setError("Amount must be greater than 0.");
-      return;
-    }
-
-    if (type === "loan" && status !== "rejected") {
-      if (numAmount > availableLoanableForForm) {
-        setError(
-          `Exceeds member's remaining loanable cap (${formatCurrency(
-            availableLoanableForForm,
-            sym
-          )}). Max loan is capped at ${Math.round(
-            data.settings.maxLoanMultiplier * 100
-          )}% of their share capital.`
-        );
-        return;
-      }
-    }
-
-    if (!editing) return;
-    updateLoanTx({
-      ...editing,
-      memberId,
-      type,
-      amount: numAmount,
-      status: type === "repayment" ? "paid" : status,
-      date,
-      dueDate: type === "loan" ? dueDate : undefined,
-      purpose: purpose.trim(),
-    });
-    setDialogOpen(false);
-  };
-
-  const handleDelete = (tx: LoanTransaction) => {
-    if (window.confirm("Delete this loan/repayment record?")) {
-      deleteLoanTx(tx.id);
-    }
-  };
-
   return (
     <div className="space-y-6">
       {/* Header */}
@@ -212,7 +119,7 @@ export function LoansView() {
             {Math.round(data.settings.maxLoanMultiplier * 100)}% of share
             capital
           </span>{" "}
-          due by year-end ({yearEnd}).
+          with flexible due dates per approved loan.
         </p>
       </div>
 
@@ -229,7 +136,7 @@ export function LoansView() {
               <div className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                 Pending Approval
               </div>
-              <div className="text-2xl font-bold tracking-tight text-amber-700">
+              <div className="text-2xl font-bold tracking-tight text-amber-700 tabular-nums">
                 {formatCurrency(stats.pendingLoansAmount, sym)}
               </div>
               <div className="text-xs text-muted-foreground">
@@ -252,10 +159,10 @@ export function LoansView() {
               <div className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                 Active Unpaid Loans
               </div>
-              <div className="text-2xl font-bold tracking-tight text-foreground">
+              <div className="text-2xl font-bold tracking-tight text-foreground tabular-nums">
                 {formatCurrency(stats.activeLoansOutstanding, sym)}
               </div>
-              <div className="text-xs text-muted-foreground">
+              <div className="text-xs text-muted-foreground tabular-nums">
                 of {formatCurrency(stats.totalLoansDisbursed, sym)} disbursed
               </div>
             </div>
@@ -274,7 +181,7 @@ export function LoansView() {
               <div className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                 Repayments Collected
               </div>
-              <div className="text-2xl font-bold tracking-tight text-emerald-700">
+              <div className="text-2xl font-bold tracking-tight text-emerald-700 tabular-nums">
                 {formatCurrency(stats.totalRepayments, sym)}
               </div>
               <div className="text-xs text-muted-foreground">
@@ -312,7 +219,7 @@ export function LoansView() {
               {tab.label}
               {"count" in tab && tab.count > 0 && (
                 <span
-                  className={`rounded-full px-1.5 py-0.2 text-[11px] font-semibold ${
+                  className={`rounded-full px-1.5 py-0.2 text-[11px] font-semibold tabular-nums ${
                     subTab === tab.id
                       ? "bg-white/20 text-white"
                       : "bg-amber-100 text-amber-800"
@@ -391,18 +298,31 @@ export function LoansView() {
                       <TableHead>Type / Status</TableHead>
                       <TableHead className="text-right">Amount</TableHead>
                       <TableHead>Purpose / Notes</TableHead>
-                      <TableHead className="text-right">Actions</TableHead>
+                      <TableHead className="text-right">Review</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
                     {filtered.map((tx) => {
                       const summary = memberMap.get(tx.memberId);
+                      const isLoan = tx.type === "loan";
+                      const hasReviewActions =
+                        isLoan ||
+                        Boolean(tx.attachmentUrl) ||
+                        tx.status === "pending";
                       return (
-                        <TableRow key={tx.id}>
+                        <TableRow
+                          key={tx.id}
+                          onClick={isLoan ? () => setSelectedLoan(tx) : undefined}
+                          className={
+                            isLoan
+                              ? "cursor-pointer hover:bg-primary/[0.05]"
+                              : undefined
+                          }
+                        >
                           <TableCell className="whitespace-nowrap text-muted-foreground">
                             <div>{formatDate(tx.date)}</div>
                             {tx.dueDate && tx.type === "loan" && (
-                              <div className="text-[11px]">
+                              <div className="text-[11px] font-medium text-amber-700">
                                 Due {formatDate(tx.dueDate)}
                               </div>
                             )}
@@ -417,8 +337,12 @@ export function LoansView() {
                                 <div className="font-medium">
                                   {summary?.member.name ?? "Unknown"}
                                 </div>
-                                <div className="text-xs text-muted-foreground">
-                                  Cap: {formatCurrency(summary?.maxLoanLimit ?? 0, sym)}
+                                <div className="text-xs text-muted-foreground tabular-nums">
+                                  Cap:{" "}
+                                  {formatCurrency(
+                                    summary?.maxLoanLimit ?? 0,
+                                    sym
+                                  )}
                                 </div>
                               </div>
                             </div>
@@ -434,7 +358,7 @@ export function LoansView() {
                             </div>
                           </TableCell>
                           <TableCell
-                            className={`text-right font-semibold ${
+                            className={`text-right font-semibold tabular-nums ${
                               tx.type === "repayment"
                                 ? "text-emerald-700"
                                 : "text-foreground"
@@ -447,71 +371,81 @@ export function LoansView() {
                             {tx.purpose || "—"}
                           </TableCell>
                           <TableCell className="text-right">
-                            <div className="inline-flex items-center gap-1">
-                              {tx.attachmentUrl && (
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    setViewingReceipt({
-                                      url: tx.attachmentUrl!,
-                                      name: tx.attachmentName || "Loan Receipt",
-                                    })
-                                  }
-                                  className="inline-flex h-7 items-center gap-1 rounded-md border px-2 text-xs font-medium text-teal-700 hover:bg-teal-50 cursor-pointer"
-                                >
-                                  <Paperclip className="h-3 w-3" /> Receipt
-                                </button>
-                              )}
-                              {tx.status === "pending" && (
-                                <>
+                            {hasReviewActions ? (
+                              <div
+                                className="inline-flex items-center gap-1"
+                                onClick={(e) => e.stopPropagation()}
+                              >
+                                {isLoan && (
                                   <Button
                                     size="sm"
-                                    variant="success"
-                                    onClick={() =>
-                                      updateLoanStatus(
-                                        tx.id,
-                                        tx.type === "repayment"
-                                          ? "paid"
-                                          : "approved"
-                                      )
-                                    }
-                                    className="h-7 px-2 text-xs"
+                                    variant="ghost"
+                                    onClick={() => setSelectedLoan(tx)}
+                                    className="h-7 px-2 text-xs text-primary hover:bg-primary/10"
+                                    title="View loan details, interest, balance, and history"
                                   >
-                                    <Check className="h-3.5 w-3.5" />{" "}
-                                    {tx.type === "repayment"
-                                      ? "Confirm"
-                                      : "Approve"}
+                                    <Eye className="h-3.5 w-3.5" /> Details
                                   </Button>
-                                  <Button
-                                    size="sm"
-                                    variant="outline"
+                                )}
+                                {tx.attachmentUrl && (
+                                  <button
+                                    type="button"
                                     onClick={() =>
-                                      updateLoanStatus(tx.id, "rejected")
+                                      setViewingReceipt({
+                                        url: tx.attachmentUrl!,
+                                        name:
+                                          tx.attachmentName || "Loan Receipt",
+                                      })
                                     }
-                                    className="h-7 px-2 text-xs text-rose-700 hover:bg-rose-50"
+                                    className="inline-flex h-7 items-center gap-1 rounded-md border px-2 text-xs font-medium text-teal-700 hover:bg-teal-50 cursor-pointer"
                                   >
-                                    <X className="h-3.5 w-3.5" /> Reject
-                                  </Button>
-                                </>
-                              )}
-                              <Button
-                                size="icon"
-                                variant="ghost"
-                                onClick={() => openEdit(tx)}
-                                aria-label="Edit"
-                              >
-                                <Pencil className="h-4 w-4" />
-                              </Button>
-                              <Button
-                                size="icon"
-                                variant="ghost"
-                                onClick={() => handleDelete(tx)}
-                                aria-label="Delete"
-                                className="text-rose-600 hover:bg-rose-50"
-                              >
-                                <Trash2 className="h-4 w-4" />
-                              </Button>
-                            </div>
+                                    <Paperclip className="h-3 w-3" /> Receipt
+                                  </button>
+                                )}
+                                {tx.status === "pending" && (
+                                  <>
+                                    <Button
+                                      size="sm"
+                                      variant="success"
+                                      onClick={() => {
+                                        if (tx.type === "repayment") {
+                                          updateLoanStatus(tx.id, "paid");
+                                        } else {
+                                          setApprovingLoan({
+                                            loan: tx,
+                                            memberName:
+                                              summary?.member.name ??
+                                              "Unknown Member",
+                                            memberCode:
+                                              summary?.member.memberCode,
+                                          });
+                                        }
+                                      }}
+                                      className="h-7 px-2 text-xs"
+                                    >
+                                      <Check className="h-3.5 w-3.5" />{" "}
+                                      {tx.type === "repayment"
+                                        ? "Confirm"
+                                        : "Approve"}
+                                    </Button>
+                                    <Button
+                                      size="sm"
+                                      variant="outline"
+                                      onClick={() =>
+                                        updateLoanStatus(tx.id, "rejected")
+                                      }
+                                      className="h-7 px-2 text-xs text-rose-700 hover:bg-rose-50"
+                                    >
+                                      <X className="h-3.5 w-3.5" /> Reject
+                                    </Button>
+                                  </>
+                                )}
+                              </div>
+                            ) : (
+                              <span className="text-xs text-muted-foreground">
+                                —
+                              </span>
+                            )}
                           </TableCell>
                         </TableRow>
                       );
@@ -525,8 +459,17 @@ export function LoansView() {
                 {filtered.map((tx) => {
                   const summary = memberMap.get(tx.memberId);
                   const isRepayment = tx.type === "repayment";
+                  const isLoan = tx.type === "loan";
                   return (
-                    <div key={tx.id} className="p-4 space-y-2.5">
+                    <div
+                      key={tx.id}
+                      onClick={isLoan ? () => setSelectedLoan(tx) : undefined}
+                      className={`p-4 space-y-2.5 ${
+                        isLoan
+                          ? "cursor-pointer transition-colors hover:bg-primary/[0.03]"
+                          : ""
+                      }`}
+                    >
                       <div className="flex items-start justify-between gap-2">
                         <div className="flex items-center gap-2.5 min-w-0">
                           <MemberAvatar
@@ -562,7 +505,19 @@ export function LoansView() {
                         </div>
                       </div>
 
-                      <div className="flex flex-wrap items-center gap-2">
+                      <div
+                        className="flex flex-wrap items-center gap-2"
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        {isLoan && (
+                          <button
+                            type="button"
+                            onClick={() => setSelectedLoan(tx)}
+                            className="inline-flex items-center gap-1 rounded-full border border-primary/25 bg-primary/10 px-2.5 py-0.5 text-[11px] font-medium text-primary hover:bg-primary/15 cursor-pointer"
+                          >
+                            <Eye className="h-3 w-3" /> View Details
+                          </button>
+                        )}
                         {tx.attachmentUrl && (
                           <button
                             type="button"
@@ -584,58 +539,46 @@ export function LoansView() {
                         )}
                       </div>
 
-                      <div className="flex items-center justify-between gap-2 pt-1">
-                        {tx.status === "pending" ? (
-                          <div className="flex items-center gap-2 flex-1">
-                            <Button
-                              size="sm"
-                              variant="success"
-                              onClick={() =>
-                                updateLoanStatus(
-                                  tx.id,
-                                  isRepayment ? "paid" : "approved"
-                                )
-                              }
-                              className="flex-1 h-8 text-xs"
-                            >
-                              <Check className="h-3.5 w-3.5" />{" "}
-                              {isRepayment ? "Confirm" : "Approve"}
-                            </Button>
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              onClick={() => updateLoanStatus(tx.id, "rejected")}
-                              className="flex-1 h-8 text-xs text-rose-700 hover:bg-rose-50"
-                            >
-                              <X className="h-3.5 w-3.5" /> Reject
-                            </Button>
-                          </div>
-                        ) : (
-                          <span className="text-xs text-muted-foreground tabular-nums">
-                            Share Cap:{" "}
-                            {formatCurrency(summary?.maxLoanLimit ?? 0, sym)}
-                          </span>
-                        )}
-                        <div className="flex items-center gap-1 shrink-0">
+                      {tx.status === "pending" ? (
+                        <div
+                          className="flex items-center gap-2 pt-1"
+                          onClick={(e) => e.stopPropagation()}
+                        >
                           <Button
-                            size="icon"
-                            variant="ghost"
-                            onClick={() => openEdit(tx)}
-                            aria-label="Edit"
+                            size="sm"
+                            variant="success"
+                            onClick={() => {
+                              if (isRepayment) {
+                                updateLoanStatus(tx.id, "paid");
+                              } else {
+                                setApprovingLoan({
+                                  loan: tx,
+                                  memberName:
+                                    summary?.member.name ?? "Unknown Member",
+                                  memberCode: summary?.member.memberCode,
+                                });
+                              }
+                            }}
+                            className="flex-1 h-8 text-xs"
                           >
-                            <Pencil className="h-3.5 w-3.5" />
+                            <Check className="h-3.5 w-3.5" />{" "}
+                            {isRepayment ? "Confirm" : "Approve"}
                           </Button>
                           <Button
-                            size="icon"
-                            variant="ghost"
-                            onClick={() => handleDelete(tx)}
-                            className="text-rose-600"
-                            aria-label="Delete"
+                            size="sm"
+                            variant="outline"
+                            onClick={() => updateLoanStatus(tx.id, "rejected")}
+                            className="flex-1 h-8 text-xs text-rose-700 hover:bg-rose-50"
                           >
-                            <Trash2 className="h-3.5 w-3.5" />
+                            <X className="h-3.5 w-3.5" /> Reject
                           </Button>
                         </div>
-                      </div>
+                      ) : (
+                        <div className="text-xs text-muted-foreground tabular-nums">
+                          Share Cap:{" "}
+                          {formatCurrency(summary?.maxLoanLimit ?? 0, sym)}
+                        </div>
+                      )}
                     </div>
                   );
                 })}
@@ -645,209 +588,48 @@ export function LoansView() {
         </div>
       </Card>
 
-      {/* Edit Loan or Repayment Dialog */}
-      <Dialog
-        open={dialogOpen}
-        onOpenChange={setDialogOpen}
-        title="Edit Loan Record"
-        description={
-          type === "loan"
-            ? "Loan edits are validated against the member's share capital limit."
-            : "Repayments reduce the member's active loan balance."
-        }
-      >
-        <form onSubmit={handleSubmit} className="space-y-4">
-          {error && (
-            <div className="flex items-start gap-2 rounded-md border border-rose-200 bg-rose-50 p-3 text-xs text-rose-700">
-              <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
-              <span>{error}</span>
-            </div>
-          )}
-
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <div className="space-y-1.5">
-              <Label htmlFor="ln-type">Entry Type</Label>
-              <Select
-                id="ln-type"
-                value={type}
-                onChange={(e) => {
-                  const next = e.target.value as LoanTxType;
-                  setType(next);
-                  setStatus(next === "repayment" ? "paid" : "pending");
-                }}
-              >
-                <option value="loan">Loan Request (Out)</option>
-                <option value="repayment">Repayment (In)</option>
-              </Select>
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="ln-member">Member</Label>
-              <Select
-                id="ln-member"
-                value={memberId}
-                onChange={(e) => setMemberId(e.target.value)}
-                required
-              >
-                {data.members.map((m) => (
-                  <option key={m.id} value={m.id}>
-                    {m.name} ({m.memberCode})
-                  </option>
-                ))}
-              </Select>
-            </div>
-          </div>
-
-          {selectedSummary && (
-            <div className="rounded-lg border bg-muted/40 p-3 text-xs space-y-1">
-              <div className="flex justify-between">
-                <span className="text-muted-foreground">Share Capital Cap:</span>
-                <span className="font-semibold">
-                  {formatCurrency(selectedSummary.maxLoanLimit, sym)} (
-                  {selectedSummary.totalShares} shares)
-                </span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-muted-foreground">Active Loan Balance:</span>
-                <span className="font-semibold">
-                  {formatCurrency(selectedSummary.activeLoanBalance, sym)}
-                </span>
-              </div>
-              {type === "loan" && (
-                <div className="flex justify-between border-t pt-1 mt-1">
-                  <span className="text-muted-foreground font-medium">
-                    Remaining Loanable:
-                  </span>
-                  <span className="font-bold text-primary">
-                    {formatCurrency(availableLoanableForForm, sym)}
-                  </span>
-                </div>
-              )}
-            </div>
-          )}
-
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <div className="space-y-1.5">
-              <div className="flex items-center justify-between">
-                <Label htmlFor="ln-amount">Amount ({sym})</Label>
-                {type === "repayment" &&
-                  selectedSummary &&
-                  selectedSummary.activeLoanBalance > 0 && (
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setAmount(String(selectedSummary.activeLoanBalance))
-                      }
-                      className="text-xs font-medium text-primary hover:underline cursor-pointer"
-                    >
-                      Pay full balance
-                    </button>
-                  )}
-                {type === "loan" && availableLoanableForForm > 0 && (
-                  <button
-                    type="button"
-                    onClick={() => setAmount(String(availableLoanableForForm))}
-                    className="text-xs font-medium text-primary hover:underline cursor-pointer"
-                  >
-                    Use max
-                  </button>
-                )}
-              </div>
-              <Input
-                id="ln-amount"
-                type="number"
-                min={1}
-                step="any"
-                value={amount}
-                onChange={(e) => setAmount(e.target.value)}
-                placeholder="0.00"
-                required
-              />
-            </div>
-
-            {type === "loan" ? (
-              <div className="space-y-1.5">
-                <Label htmlFor="ln-status">Approval Status</Label>
-                <Select
-                  id="ln-status"
-                  value={status}
-                  onChange={(e) => setStatus(e.target.value as LoanStatus)}
-                >
-                  <option value="pending">Pending Approval</option>
-                  <option value="approved">Approved</option>
-                  <option value="rejected">Rejected</option>
-                  <option value="paid">Paid</option>
-                </Select>
-              </div>
-            ) : (
-              <div className="space-y-1.5">
-                <Label htmlFor="ln-date-repay">Payment Date</Label>
-                <Input
-                  id="ln-date-repay"
-                  type="date"
-                  value={date}
-                  onChange={(e) => setDate(e.target.value)}
-                  required
-                />
-              </div>
-            )}
-          </div>
-
-          {type === "loan" && (
-            <div className="grid grid-cols-2 gap-4">
-              <div className="space-y-1.5">
-                <Label htmlFor="ln-date">Request Date</Label>
-                <Input
-                  id="ln-date"
-                  type="date"
-                  value={date}
-                  onChange={(e) => setDate(e.target.value)}
-                  required
-                />
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="ln-due">Due Date (Year-End)</Label>
-                <Input
-                  id="ln-due"
-                  type="date"
-                  value={dueDate}
-                  onChange={(e) => setDueDate(e.target.value)}
-                />
-              </div>
-            </div>
-          )}
-
-          <div className="space-y-1.5">
-            <Label htmlFor="ln-purpose">
-              {type === "loan" ? "Loan Purpose" : "Repayment Notes"}
-            </Label>
-            <Textarea
-              id="ln-purpose"
-              value={purpose}
-              onChange={(e) => setPurpose(e.target.value)}
-              placeholder={
-                type === "loan"
-                  ? "e.g., Medical expense, tuition, business capital"
-                  : "e.g., Partial payment via GCash / Cash OR #204"
-              }
-            />
-          </div>
-
-          <div className="flex justify-end gap-2 pt-2">
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => setDialogOpen(false)}
-            >
-              Cancel
-            </Button>
-            <Button type="submit">Save Changes</Button>
-          </div>
-        </form>
-      </Dialog>
-
       <ReceiptDialog
         attachment={viewingReceipt}
         onClose={() => setViewingReceipt(null)}
+      />
+
+      <ApproveLoanDialog
+        target={approvingLoan}
+        currencySymbol={sym}
+        fiscalYear={data.settings.fiscalYear}
+        onClose={() => setApprovingLoan(null)}
+        onConfirm={(loanId, dueDate) =>
+          updateLoanStatus(loanId, "approved", dueDate)
+        }
+      />
+
+      <LoanDetailsDialog
+        loan={selectedLoan}
+        summary={
+          selectedLoan ? memberMap.get(selectedLoan.memberId) ?? null : null
+        }
+        memberShares={
+          selectedLoan
+            ? data.shares.filter((s) => s.memberId === selectedLoan.memberId)
+            : []
+        }
+        memberLoans={
+          selectedLoan
+            ? data.loans.filter((l) => l.memberId === selectedLoan.memberId)
+            : []
+        }
+        settings={data.settings}
+        onClose={() => setSelectedLoan(null)}
+        onViewReceipt={(att) => setViewingReceipt(att)}
+        onApproveLoan={(loan) => {
+          const summary = memberMap.get(loan.memberId);
+          setApprovingLoan({
+            loan,
+            memberName: summary?.member.name ?? "Unknown Member",
+            memberCode: summary?.member.memberCode,
+          });
+        }}
+        onRejectLoan={(loanId) => updateLoanStatus(loanId, "rejected")}
       />
     </div>
   );

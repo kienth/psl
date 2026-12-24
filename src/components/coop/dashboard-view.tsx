@@ -33,6 +33,10 @@ import {
   ReceiptDialog,
 } from "@/components/coop/receipt-dialog";
 import {
+  ApproveLoanDialog,
+  ApprovingLoanTarget,
+} from "@/components/coop/approve-loan-dialog";
+import {
   Table,
   TableBody,
   TableCell,
@@ -61,6 +65,8 @@ export function DashboardView({ onNavigate }: DashboardViewProps) {
   const pendingShares = data.shares.filter((s) => s.status === "pending");
   const [viewingReceipt, setViewingReceipt] =
     React.useState<ReceiptAttachment | null>(null);
+  const [approvingLoan, setApprovingLoan] =
+    React.useState<ApprovingLoanTarget | null>(null);
 
   const memberMap = React.useMemo(
     () => new Map(memberSummaries.map((s) => [s.member.id, s])),
@@ -456,12 +462,17 @@ export function DashboardView({ onNavigate }: DashboardViewProps) {
                     <Button
                       size="sm"
                       variant="success"
-                      onClick={() =>
-                        updateLoanStatus(
-                          loan.id,
-                          isRepayment ? "paid" : "approved"
-                        )
-                      }
+                      onClick={() => {
+                        if (isRepayment) {
+                          updateLoanStatus(loan.id, "paid");
+                        } else {
+                          setApprovingLoan({
+                            loan,
+                            memberName,
+                            memberCode: summary?.member.memberCode,
+                          });
+                        }
+                      }}
                       className="flex-1 sm:flex-none"
                     >
                       <Check className="h-3.5 w-3.5" />{" "}
@@ -641,6 +652,16 @@ export function DashboardView({ onNavigate }: DashboardViewProps) {
       <ReceiptDialog
         attachment={viewingReceipt}
         onClose={() => setViewingReceipt(null)}
+      />
+
+      <ApproveLoanDialog
+        target={approvingLoan}
+        currencySymbol={sym}
+        fiscalYear={data.settings.fiscalYear}
+        onClose={() => setApprovingLoan(null)}
+        onConfirm={(loanId, dueDate) =>
+          updateLoanStatus(loanId, "approved", dueDate)
+        }
       />
     </div>
   );

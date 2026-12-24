@@ -52,8 +52,8 @@ interface CoopContextValue {
   notify: (title: string, variant?: ToastMessage["variant"]) => void;
 
   // Members CRUD
-  addMember: (member: Omit<Member, "id">) => void;
-  updateMember: (member: Member) => void;
+  addMember: (member: Omit<Member, "id">, initialShares?: number) => void;
+  updateMember: (member: Member, shareDelta?: number) => void;
   deleteMember: (id: string) => void;
 
   // Shares CRUD
@@ -66,7 +66,7 @@ interface CoopContextValue {
   addLoanTx: (tx: Omit<LoanTransaction, "id">) => void;
   updateLoanTx: (tx: LoanTransaction) => void;
   deleteLoanTx: (id: string) => void;
-  updateLoanStatus: (id: string, status: LoanStatus) => void;
+  updateLoanStatus: (id: string, status: LoanStatus, dueDate?: string) => void;
 
   // Settings & Sync
   updateSettings: (settings: CoopSettings) => void;
@@ -161,21 +161,74 @@ export function CoopProvider({ children }: { children: React.ReactNode }) {
 
   // Members CRUD
   const addMember = useCallback(
-    (member: Omit<Member, "id">) => {
+    (member: Omit<Member, "id">, initialShares = 0) => {
       const created: Member = { ...member, id: generateId("mem") };
-      mutateData((prev) => ({ ...prev, members: [...prev.members, created] }));
-      notify(`Added member ${created.name}`, "success");
+      const count = Math.max(0, Math.floor(initialShares || 0));
+      mutateData((prev) => {
+        const nextShares =
+          count > 0
+            ? [
+                {
+                  id: generateId("sh"),
+                  memberId: created.id,
+                  type: "in" as const,
+                  shares: count,
+                  unitValue: prev.settings.shareValue,
+                  date: created.joinedDate,
+                  notes: "Initial shares",
+                  status: "approved" as const,
+                },
+                ...prev.shares,
+              ]
+            : prev.shares;
+        return {
+          ...prev,
+          members: [...prev.members, created],
+          shares: nextShares,
+        };
+      });
+      notify(
+        count > 0
+          ? `Added member ${created.name} with ${count} share(s)`
+          : `Added member ${created.name}`,
+        "success"
+      );
     },
     [mutateData, notify]
   );
 
   const updateMember = useCallback(
-    (member: Member) => {
-      mutateData((prev) => ({
-        ...prev,
-        members: prev.members.map((m) => (m.id === member.id ? member : m)),
-      }));
-      notify(`Updated member ${member.name}`, "success");
+    (member: Member, shareDelta = 0) => {
+      const delta = Math.trunc(shareDelta || 0);
+      mutateData((prev) => {
+        const nextShares =
+          delta !== 0
+            ? [
+                {
+                  id: generateId("sh"),
+                  memberId: member.id,
+                  type: delta > 0 ? ("in" as const) : ("out" as const),
+                  shares: Math.abs(delta),
+                  unitValue: prev.settings.shareValue,
+                  date: new Date().toISOString().slice(0, 10),
+                  notes: "Admin share adjustment",
+                  status: "approved" as const,
+                },
+                ...prev.shares,
+              ]
+            : prev.shares;
+        return {
+          ...prev,
+          members: prev.members.map((m) => (m.id === member.id ? member : m)),
+          shares: nextShares,
+        };
+      });
+      notify(
+        delta !== 0
+          ? `Updated ${member.name} (${delta > 0 ? "+" : ""}${delta} shares)`
+          : `Updated member ${member.name}`,
+        "success"
+      );
     },
     [mutateData, notify]
   );
@@ -285,14 +338,49 @@ export function CoopProvider({ children }: { children: React.ReactNode }) {
   );
 
   const updateLoanStatus = useCallback(
-    (id: string, status: LoanStatus) => {
-      mutateData((prev) => ({
-        ...prev,
-        loans: prev.loans.map((l) => (l.id === id ? { ...l, status } : l)),
-      }));
+    (id: string, status: LoanStatus, dueDate?: string) => {
+      const cleanDue = dueDate?.trim() || undefined;
+      mutateData((prev) => {
+        const target = prev.loans.find((l) => l.id === id);
+        const resolvedDue =
+          status === "approved" && target?.type === "loan"
+            ? cleanDue || target.dueDate || new Date().toISOString().slice(0, 10)
+            : target?.dueDate;
+
+        const nextLoans = prev.loans.map((l) =>
+          l.id === id
+            ? {
+                ...l,
+                status,
+                ...(status === "approved" && l.type === "loan"
+                  ? { dueDate: resolvedDue }
+                  : {}),
+              }
+            : l
+        );
+
+        const nextMembers =
+          status === "approved" &&
+          target?.type === "loan" &&
+          resolvedDue
+            ? prev.members.map((m) =>
+                m.id === target.memberId
+                  ? { ...m, loanDueLabel: resolvedDue }
+                  : m
+              )
+            : prev.members;
+
+        return {
+          ...prev,
+          loans: nextLoans,
+          members: nextMembers,
+        };
+      });
       const label =
         status === "approved"
-          ? "Loan request approved"
+          ? cleanDue
+            ? `Loan approved (Due ${cleanDue})`
+            : "Loan request approved"
           : status === "rejected"
           ? "Loan request rejected"
           : `Loan marked as ${status}`;

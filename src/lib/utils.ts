@@ -54,6 +54,27 @@ export function todayISO(): string {
   return `${y}-${m}-${d}`;
 }
 
+export function addDaysISO(baseIso: string, days: number): string {
+  const d = new Date(
+    baseIso + (baseIso.length === 10 ? "T00:00:00" : "")
+  );
+  if (Number.isNaN(d.getTime())) return todayISO();
+  d.setDate(d.getDate() + days);
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${y}-${m}-${day}`;
+}
+
+export function formatDueDate(value?: string): string {
+  const raw = value?.trim();
+  if (!raw) return "—";
+  if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) {
+    return formatDate(raw);
+  }
+  return raw;
+}
+
 export function generateId(prefix: string): string {
   const rand = Math.random().toString(36).slice(2, 8);
   return `${prefix}_${Date.now().toString(36)}_${rand}`;

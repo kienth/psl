@@ -35,7 +35,13 @@ import {
   verifyMemberLoginPin,
 } from "@/lib/member-auth";
 import { uploadAttachmentToDrive } from "@/lib/storage";
-import { formatCurrency, formatHumanTimestamp, todayISO } from "@/lib/utils";
+import {
+  formatCurrency,
+  formatDate,
+  formatDueDate,
+  formatHumanTimestamp,
+  todayISO,
+} from "@/lib/utils";
 import {
   Card,
   CardContent,
@@ -92,7 +98,6 @@ export function MemberPortalView({
 
   const sym = data.settings.currencySymbol;
   const shareValue = data.settings.shareValue;
-  const yearEnd = `${data.settings.fiscalYear}-12-31`;
 
   // 2-Step Login Gate State (Email + 6-Digit PIN Verification)
   const [authStep, setAuthStep] = useState<"email" | "pin">("email");
@@ -124,12 +129,9 @@ export function MemberPortalView({
     }
   }, [authStep]);
 
-  // Cash history filters
-  const [flowFilter, setFlowFilter] = useState<"all" | "in" | "out" | "pending">(
-    "all"
-  );
-  const [typeFilter, setTypeFilter] = useState<
-    "all" | "share_in" | "loan" | "repayment"
+  // Transaction history filter tab
+  const [historyTab, setHistoryTab] = useState<
+    "all" | "shares" | "loans" | "repayments" | "pending"
   >("all");
 
   // Request modal state
@@ -194,6 +196,7 @@ export function MemberPortalView({
       amount: l.amount,
       status: l.status,
       timestamp: l.date,
+      dueDate: l.type === "loan" ? l.dueDate : undefined,
       remarks: l.purpose || "—",
       attachmentUrl: l.attachmentUrl,
       attachmentName: l.attachmentName,
@@ -206,13 +209,15 @@ export function MemberPortalView({
 
   const filteredHistory = useMemo(() => {
     return cashHistory.filter((item) => {
-      if (flowFilter === "in" && item.flow !== "in") return false;
-      if (flowFilter === "out" && item.flow !== "out") return false;
-      if (flowFilter === "pending" && item.status !== "pending") return false;
-      if (typeFilter !== "all" && item.txKind !== typeFilter) return false;
+      if (historyTab === "shares") {
+        return item.txKind === "share_in" || item.txKind === "share_out";
+      }
+      if (historyTab === "loans") return item.txKind === "loan";
+      if (historyTab === "repayments") return item.txKind === "repayment";
+      if (historyTab === "pending") return item.status === "pending";
       return true;
     });
-  }, [cashHistory, flowFilter, typeFilter]);
+  }, [cashHistory, historyTab]);
 
   const pendingReqCount = useMemo(
     () => cashHistory.filter((r) => r.status === "pending").length,
@@ -493,7 +498,6 @@ export function MemberPortalView({
         amount: Number(amount),
         status: "pending",
         date,
-        dueDate: yearEnd,
         purpose: notes.trim() || "Member loan request",
         attachmentUrl,
         attachmentName,
@@ -849,6 +853,13 @@ export function MemberPortalView({
     0,
     Math.min(summary.remainingLoanable, Math.max(0, stats.availableFundBalance))
   );
+  const latestApprovedLoanDue =
+    memberLoans.find(
+      (l) =>
+        l.type === "loan" &&
+        l.status === "approved" &&
+        Boolean(l.dueDate?.trim())
+    )?.dueDate || summary.member.loanDueLabel;
 
   return (
     <div className="space-y-6 animate-page-enter">
@@ -963,6 +974,11 @@ export function MemberPortalView({
                   </span>
                 )}
               </div>
+              {summary.activeLoanBalance > 0 && latestApprovedLoanDue && (
+                <div className="text-[11px] font-medium text-amber-700">
+                  Due: {formatDueDate(latestApprovedLoanDue)}
+                </div>
+              )}
             </div>
             <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-50 text-amber-600">
               <HandCoins className="h-5 w-5" />
@@ -1010,55 +1026,43 @@ export function MemberPortalView({
             </p>
           </div>
 
-          {/* Row 2: Clean Filter Toolbar */}
-          <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
-            <div className="inline-flex h-9 items-center rounded-lg border bg-muted/40 p-1 text-xs w-full sm:w-auto overflow-x-auto">
-              {(
-                [
-                  { id: "all", label: `All (${cashHistory.length})` },
-                  { id: "in", label: "Cash In" },
-                  { id: "out", label: "Cash Out" },
-                  {
-                    id: "pending",
-                    label:
-                      pendingReqCount > 0
-                        ? `Pending (${pendingReqCount})`
-                        : "Pending",
-                  },
-                ] as const
-              ).map((f) => (
-                <button
-                  key={f.id}
-                  type="button"
-                  onClick={() => setFlowFilter(f.id)}
-                  className={`flex-1 sm:flex-none whitespace-nowrap rounded-md px-3 py-1 font-medium transition-all cursor-pointer ${
-                    flowFilter === f.id
-                      ? "bg-primary text-primary-foreground shadow-xs"
-                      : "text-muted-foreground hover:text-foreground"
-                  }`}
-                >
-                  {f.label}
-                </button>
-              ))}
-            </div>
-
-            <div className="w-full sm:w-44 shrink-0">
-              <Select
-                value={typeFilter}
-                onChange={(e) =>
-                  setTypeFilter(
-                    e.target.value as "all" | "share_in" | "loan" | "repayment"
-                  )
-                }
-                className="h-9 text-xs"
-                aria-label="Filter by transaction type"
+          {/* Row 2: Single Clean Filter Tab Bar */}
+          <div className="flex flex-wrap gap-1.5 rounded-lg border bg-muted/40 p-1 text-xs">
+            {(
+              [
+                { id: "all", label: "All", count: cashHistory.length },
+                { id: "shares", label: "Shares" },
+                { id: "loans", label: "Loans" },
+                { id: "repayments", label: "Repayments" },
+                { id: "pending", label: "Pending", count: pendingReqCount },
+              ] as const
+            ).map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setHistoryTab(tab.id)}
+                className={`inline-flex flex-1 sm:flex-none items-center justify-center gap-1.5 whitespace-nowrap rounded-md px-3 py-1.5 font-medium transition-all cursor-pointer ${
+                  historyTab === tab.id
+                    ? "bg-primary text-primary-foreground shadow-xs"
+                    : "text-muted-foreground hover:bg-card/70 hover:text-foreground"
+                }`}
               >
-                <option value="all">All Types</option>
-                <option value="share_in">Share Deposit</option>
-                <option value="loan">Loan</option>
-                <option value="repayment">Loan Repayment</option>
-              </Select>
-            </div>
+                {tab.label}
+                {"count" in tab && tab.count > 0 && (
+                  <span
+                    className={`rounded-full px-1.5 py-0.2 text-[10px] font-semibold tabular-nums ${
+                      historyTab === tab.id
+                        ? "bg-white/20 text-white"
+                        : tab.id === "pending"
+                        ? "bg-amber-100 text-amber-800"
+                        : "bg-muted text-muted-foreground"
+                    }`}
+                  >
+                    {tab.count}
+                  </span>
+                )}
+              </button>
+            ))}
           </div>
         </div>
 
@@ -1133,7 +1137,12 @@ export function MemberPortalView({
                           {formatCurrency(item.amount, sym)}
                         </TableCell>
                         <TableCell className="whitespace-nowrap text-xs text-muted-foreground">
-                          {formatHumanTimestamp(item.timestamp)}
+                          <div>{formatHumanTimestamp(item.timestamp)}</div>
+                          {"dueDate" in item && item.dueDate && item.status !== "pending" && (
+                            <div className="text-[11px] font-medium text-amber-700">
+                              Due {formatDate(item.dueDate)}
+                            </div>
+                          )}
                         </TableCell>
                         <TableCell>
                           {item.attachmentUrl ? (
@@ -1187,6 +1196,11 @@ export function MemberPortalView({
                         </div>
                         <div className="text-xs text-muted-foreground">
                           {formatHumanTimestamp(item.timestamp)}
+                          {"dueDate" in item && item.dueDate && item.status !== "pending" && (
+                            <span className="ml-1.5 font-medium text-amber-700">
+                              • Due {formatDate(item.dueDate)}
+                            </span>
+                          )}
                         </div>
                       </div>
                       <div className="text-right">
