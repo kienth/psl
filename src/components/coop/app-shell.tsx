@@ -33,8 +33,20 @@ import {
 } from "@/components/coop/admin-login-gate";
 import { Button } from "@/components/ui/button";
 import { AppShellSkeleton } from "@/components/ui/skeleton";
+import { InstallAppControl } from "@/components/coop/install-app-prompt";
+import {
+  authenticateMemberByEmail,
+  getSavedMemberSession,
+} from "@/lib/member-auth";
 
 type NavTab = "dashboard" | "members" | "shares" | "loans" | "settings";
+const VALID_ADMIN_TABS: NavTab[] = [
+  "dashboard",
+  "members",
+  "shares",
+  "loans",
+  "settings",
+];
 
 export function AppShell() {
   const {
@@ -55,6 +67,30 @@ export function AppShell() {
     setAuthenticated(isAdminAuthenticatedToday());
     setAuthChecked(true);
   }, []);
+
+  // Support deep links from emails like /?tab=loans&subtab=pending&member=...
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    const tab = params.get("tab") as NavTab | null;
+    if (tab && VALID_ADMIN_TABS.includes(tab)) {
+      setActiveTab(tab);
+    }
+  }, []);
+
+  // If an assigned Admin-Member opens an admin deep-link on "/", redirect seamlessly
+  // to their unified portal at "/member/" preserving all query parameters.
+  useEffect(() => {
+    if (!authChecked || !hydrated || authenticated) return;
+    if (typeof window === "undefined") return;
+    const saved = getSavedMemberSession();
+    if (!saved) return;
+    const res = authenticateMemberByEmail(data.members, saved.email);
+    if (res.ok && res.member.isAdmin) {
+      const basePath = process.env.NEXT_PUBLIC_BASE_PATH || "";
+      window.location.replace(`${basePath}/member/${window.location.search}`);
+    }
+  }, [authChecked, hydrated, authenticated, data.members]);
 
   const handleLogout = () => {
     clearAdminAuth();
@@ -173,6 +209,10 @@ export function AppShell() {
 
         {/* Sync Status & Member Portal Link Footer */}
         <div className="border-t border-border/70 p-3 space-y-2">
+          <InstallAppControl
+            variant="sidebar"
+            appName={data.settings.coopName}
+          />
           <Link
             href="/member"
             target="_blank"
@@ -266,6 +306,7 @@ export function AppShell() {
         </div>
 
         <div className="flex items-center gap-1.5 shrink-0">
+          <InstallAppControl variant="icon" appName={data.settings.coopName} />
           <Link
             href="/member"
             target="_blank"

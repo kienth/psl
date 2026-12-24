@@ -169,6 +169,12 @@ export async function pushToAppsScript(
   const cleanUrl = url.trim();
   if (!cleanUrl) throw new Error("Apps Script Web App URL is empty.");
 
+  const basePath = process.env.NEXT_PUBLIC_BASE_PATH || "";
+  const frontendUrl =
+    typeof window !== "undefined"
+      ? `${window.location.origin}${basePath}`
+      : "";
+
   const res = await fetch(cleanUrl, {
     method: "POST",
     headers: {
@@ -178,6 +184,7 @@ export async function pushToAppsScript(
     body: JSON.stringify({
       action: "syncAll",
       webAppUrl: cleanUrl,
+      frontendUrl,
       payload: data,
     }),
   });

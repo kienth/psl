@@ -42,11 +42,21 @@ function doPost(e) {
   try {
     const body = JSON.parse(e.postData.contents || "{}");
     if (body.action === "syncAll" && body.payload) {
+      const props = PropertiesService.getScriptProperties();
       if (body.webAppUrl) {
-        PropertiesService.getScriptProperties().setProperty(
-          "WEB_APP_URL",
-          String(body.webAppUrl).trim()
-        );
+        props.setProperty("WEB_APP_URL", String(body.webAppUrl).trim());
+      }
+      if (body.frontendUrl) {
+        const incomingFront = String(body.frontendUrl).trim().replace(/\/+$/, "");
+        const existingFront = props.getProperty("FRONTEND_URL") || "";
+        // Prefer saving HTTPS production URL so local dev does not overwrite live site URL
+        if (
+          incomingFront.indexOf("https://") === 0 ||
+          !existingFront ||
+          existingFront.indexOf("https://") !== 0
+        ) {
+          props.setProperty("FRONTEND_URL", incomingFront);
+        }
       }
       var prevData = null;
       try {
@@ -57,7 +67,12 @@ function doPost(e) {
       writeAllData(body.payload);
       if (prevData) {
         try {
-          sendDiffEmailNotifications(prevData, body.payload, body.webAppUrl);
+          sendDiffEmailNotifications(
+            prevData,
+            body.payload,
+            body.webAppUrl,
+            body.frontendUrl
+          );
         } catch (mailErr) {
           Logger.log("Email notification error: " + mailErr);
         }
@@ -605,6 +620,22 @@ function getWebAppBaseUrl(overrideUrl) {
   }
 }
 
+function getFrontendBaseUrl(overrideUrl) {
+  const saved = (
+    PropertiesService.getScriptProperties().getProperty("FRONTEND_URL") || ""
+  )
+    .trim()
+    .replace(/\/+$/, "");
+  const candidate = String(overrideUrl || "")
+    .trim()
+    .replace(/\/+$/, "");
+  if (candidate && candidate.indexOf("https://") === 0) return candidate;
+  if (saved && saved.indexOf("https://") === 0) return saved;
+  if (candidate) return candidate;
+  if (saved) return saved;
+  return "https://kienth.github.io/psl";
+}
+
 function getAdminNotificationEmails(settings, members) {
   const seen = {};
   const list = [];
@@ -703,6 +734,14 @@ function sendAdminRequestEmail(opts) {
       ? "Confirm Share"
       : "Confirm Repayment";
 
+  const viewAppUrl = opts.viewUrl || "";
+  const viewAppLabel =
+    opts.kind === "loan"
+      ? "Open Loan in App"
+      : opts.kind === "share"
+      ? "Open in Shares Tab"
+      : "Open in Loans Tab";
+
   const receiptHtml = opts.attachmentUrl
     ? '<p style="margin:12px 0 0;font-size:13px;"><a href="' +
       escapeHtml(opts.attachmentUrl) +
@@ -714,14 +753,21 @@ function sendAdminRequestEmail(opts) {
       ? '<div style="margin:22px 0 12px;">' +
         '<a href="' +
         approveUrl +
-        '" style="display:inline-block;background:#059669;color:#ffffff;font-weight:700;font-size:14px;padding:12px 22px;border-radius:10px;text-decoration:none;margin-right:10px;">' +
+        '" style="display:inline-block;background:#059669;color:#ffffff;font-weight:700;font-size:14px;padding:12px 20px;border-radius:10px;text-decoration:none;margin:0 8px 8px 0;">' +
         escapeHtml(approveLabel) +
         "</a>" +
         '<a href="' +
         rejectUrl +
-        '" style="display:inline-block;background:#ffffff;color:#dc2626;border:1px solid #fecaca;font-weight:700;font-size:14px;padding:11px 20px;border-radius:10px;text-decoration:none;">Reject</a>' +
+        '" style="display:inline-block;background:#ffffff;color:#dc2626;border:1px solid #fecaca;font-weight:700;font-size:14px;padding:11px 18px;border-radius:10px;text-decoration:none;margin:0 8px 8px 0;">Reject</a>' +
+        (viewAppUrl
+          ? '<a href="' +
+            escapeHtml(viewAppUrl) +
+            '" style="display:inline-block;background:#f0fdfa;color:#0f766e;border:1px solid #99f6e4;font-weight:700;font-size:13px;padding:11px 16px;border-radius:10px;text-decoration:none;margin:0 0 8px 0;">' +
+            escapeHtml(viewAppLabel) +
+            " &rarr;</a>"
+          : "") +
         "</div>" +
-        '<p style="margin:0;font-size:11px;color:#64748b;">Clicking Approve/Confirm or Reject updates Google Sheets immediately and automatically emails the member — no need to open the dashboard.</p>'
+        '<p style="margin:0;font-size:11px;color:#64748b;">Clicking Approve/Confirm or Reject updates Google Sheets immediately and automatically emails the member — or open directly in the app.</p>'
       : "";
 
   const htmlBody =
@@ -768,7 +814,8 @@ function sendAdminRequestEmail(opts) {
     (opts.notes || "—") +
     (opts.attachmentUrl ? "\nReceipt: " + opts.attachmentUrl : "") +
     (approveUrl ? "\n\n" + approveLabel + ": " + approveUrl : "") +
-    (rejectUrl ? "\nReject: " + rejectUrl : "");
+    (rejectUrl ? "\nReject: " + rejectUrl : "") +
+    (viewAppUrl ? "\n" + viewAppLabel + ": " + viewAppUrl : "");
 
   MailApp.sendEmail({
     to: adminEmails.join(","),
@@ -821,6 +868,9 @@ function sendMemberStatusEmail(opts) {
       ? "#b91c1c"
       : "#0369a1";
 
+  const viewUrl = opts.viewUrl || "";
+  const viewLabel = opts.viewLabel || "Open Member Portal";
+
   const htmlBody =
     '<div style="font-family:Inter,Segoe UI,Arial,sans-serif;max-width:500px;margin:0 auto;padding:24px;background:#f8fafc;border-radius:16px;">' +
     '<div style="background:#ffffff;border:1px solid #e2e8f0;border-radius:14px;padding:26px;box-shadow:0 2px 8px rgba(15,23,42,0.04);">' +
@@ -837,7 +887,7 @@ function sendMemberStatusEmail(opts) {
     accentBg +
     ";border:1px solid " +
     accentBorder +
-    ';border-radius:12px;padding:16px;margin-bottom:14px;">' +
+    ';border-radius:12px;padding:16px;margin-bottom:18px;">' +
     '<div style="font-size:14px;font-weight:600;color:' +
     accentText +
     ';margin-bottom:6px;">' +
@@ -854,7 +904,15 @@ function sendMemberStatusEmail(opts) {
         "</div>"
       : "") +
     "</div>" +
-    '<p style="margin:0;font-size:12px;color:#94a3b8;">You can sign in to the Member Portal anytime to view your updated balances and history.</p>' +
+    (viewUrl
+      ? '<div style="margin:0 0 14px;">' +
+        '<a href="' +
+        escapeHtml(viewUrl) +
+        '" style="display:inline-block;background:#0f766e;color:#ffffff;font-weight:700;font-size:14px;padding:11px 20px;border-radius:10px;text-decoration:none;">' +
+        escapeHtml(viewLabel) +
+        " &rarr;</a></div>"
+      : "") +
+    '<p style="margin:0;font-size:12px;color:#94a3b8;">Opens directly to this section in your Member Portal.</p>' +
     "</div></div>";
 
   const plainBody =
@@ -866,6 +924,7 @@ function sendMemberStatusEmail(opts) {
     opts.message +
     (opts.amountLabel ? "\nAmount: " + opts.amountLabel : "") +
     (opts.extraLine ? "\n" + opts.extraLine : "") +
+    (viewUrl ? "\n\n" + viewLabel + ": " + viewUrl : "") +
     "\n\n— " +
     coopName;
 
@@ -878,10 +937,11 @@ function sendMemberStatusEmail(opts) {
   });
 }
 
-function sendDiffEmailNotifications(prevData, nextData, webAppUrl) {
+function sendDiffEmailNotifications(prevData, nextData, webAppUrl, frontendUrl) {
   const settings = nextData.settings || prevData.settings || {};
   const sym = settings.currencySymbol || "₱";
   const shareValue = Number(settings.shareValue) || 500;
+  const frontBase = getFrontendBaseUrl(frontendUrl);
 
   const memberById = {};
   (prevData.members || []).forEach(function (m) {
@@ -916,6 +976,12 @@ function sendDiffEmailNotifications(prevData, nextData, webAppUrl) {
         settings: settings,
         members: nextData.members || [],
         webAppUrl: webAppUrl,
+        viewUrl:
+          frontBase +
+          "/?tab=shares&member=" +
+          encodeURIComponent(String(sh.memberId)) +
+          "&type=" +
+          encodeURIComponent(String(sh.type || "in")),
         kind: "share",
         id: id,
         typeLabel: "Share Deposit Request",
@@ -935,6 +1001,8 @@ function sendDiffEmailNotifications(prevData, nextData, webAppUrl) {
           title: "Share Deposit Confirmed",
           message: "Your share deposit has been verified and confirmed.",
           amountLabel: amountLabel,
+          viewUrl: frontBase + "/member/?history=shares",
+          viewLabel: "View My Shares",
           tone: "success",
         });
       } else if (sh.status === "rejected") {
@@ -946,6 +1014,8 @@ function sendDiffEmailNotifications(prevData, nextData, webAppUrl) {
           message:
             "Your recent share deposit request was not approved. Please contact a cooperative officer for details.",
           amountLabel: amountLabel,
+          viewUrl: frontBase + "/member/?history=shares",
+          viewLabel: "View My Shares",
           tone: "error",
         });
       }
@@ -969,10 +1039,21 @@ function sendDiffEmailNotifications(prevData, nextData, webAppUrl) {
     const amountLabel = formatMoneyGas(ln.amount, sym);
 
     if (!before && ln.status === "pending") {
+      const adminDeepLink =
+        ln.type === "repayment"
+          ? frontBase +
+            "/?tab=loans&subtab=pending&member=" +
+            encodeURIComponent(String(ln.memberId))
+          : frontBase +
+            "/?tab=loans&subtab=pending&member=" +
+            encodeURIComponent(String(ln.memberId)) +
+            "&loanId=" +
+            encodeURIComponent(id);
       sendAdminRequestEmail({
         settings: settings,
         members: nextData.members || [],
         webAppUrl: webAppUrl,
+        viewUrl: adminDeepLink,
         kind: ln.type === "repayment" ? "repayment" : "loan",
         id: id,
         typeLabel:
@@ -995,6 +1076,8 @@ function sendDiffEmailNotifications(prevData, nextData, webAppUrl) {
             message: "Your loan request has been approved.",
             amountLabel: amountLabel,
             extraLine: ln.dueDate ? "Loan Due Date: " + String(ln.dueDate) : "",
+            viewUrl: frontBase + "/member/?history=loans",
+            viewLabel: "View My Loans",
             tone: "success",
           });
         } else if (ln.status === "rejected") {
@@ -1006,6 +1089,8 @@ function sendDiffEmailNotifications(prevData, nextData, webAppUrl) {
             message:
               "Your loan request was declined. Please contact a cooperative officer for details.",
             amountLabel: amountLabel,
+            viewUrl: frontBase + "/member/?history=loans",
+            viewLabel: "View My Loans",
             tone: "error",
           });
         }
@@ -1019,6 +1104,8 @@ function sendDiffEmailNotifications(prevData, nextData, webAppUrl) {
             message:
               "Your loan repayment has been confirmed and applied to your balance.",
             amountLabel: amountLabel,
+            viewUrl: frontBase + "/member/?history=repayments",
+            viewLabel: "View My Repayments",
             tone: "success",
           });
         } else if (ln.status === "rejected") {
@@ -1030,6 +1117,8 @@ function sendDiffEmailNotifications(prevData, nextData, webAppUrl) {
             message:
               "Your loan repayment proof could not be confirmed. Please contact a cooperative officer.",
             amountLabel: amountLabel,
+            viewUrl: frontBase + "/member/?history=repayments",
+            viewLabel: "View My Repayments",
             tone: "error",
           });
         }
@@ -1097,6 +1186,7 @@ function handleEmailActionGet(params) {
   const coopName = String(settings.coopName || "PSL Cooperative");
   const sym = settings.currencySymbol || "₱";
   const shareValue = Number(settings.shareValue) || 500;
+  const frontBase = getFrontendBaseUrl();
 
   const memberById = {};
   (data.members || []).forEach(function (m) {
@@ -1171,12 +1261,18 @@ function handleEmailActionGet(params) {
             ? "Your share deposit has been verified and confirmed."
             : "Your share deposit request was not approved. Please contact a cooperative officer.",
         amountLabel: amountLabel,
+        viewUrl: frontBase + "/member/?history=shares",
+        viewLabel: "View My Shares",
         tone: nextStatus === "approved" ? "success" : "error",
       });
     } catch (mailErr) {
       Logger.log("Member email failed: " + mailErr);
     }
 
+    const shareDeepLink =
+      frontBase +
+      "/?tab=shares&member=" +
+      encodeURIComponent(String(shareTarget.memberId));
     return renderActionHtmlPage(
       coopName,
       nextStatus === "approved"
@@ -1187,7 +1283,10 @@ function handleEmailActionGet(params) {
         amountLabel +
         " has been updated in Google Sheets" +
         (member.email ? " and the member has been notified via email." : "."),
-      nextStatus === "approved" ? "success" : "error"
+      nextStatus === "approved" ? "success" : "error",
+      '<div style="margin-top:12px;"><a href="' +
+        escapeHtml(shareDeepLink) +
+        '" style="display:inline-block;background:#0f766e;color:#ffffff;font-weight:700;font-size:13px;padding:10px 18px;border-radius:10px;text-decoration:none;">Open in Shares Tab &rarr;</a></div>'
     );
   }
 
@@ -1268,12 +1367,20 @@ function handleEmailActionGet(params) {
           message: "Your approved loan due date has been updated.",
           amountLabel: amountLabel,
           extraLine: "Updated Due Date: " + newDue,
+          viewUrl: frontBase + "/member/?history=loans",
+          viewLabel: "View My Loans",
           tone: "info",
         });
       } catch (mailErr) {
         Logger.log("Member due update email failed: " + mailErr);
       }
 
+      const updatedLoanUrl =
+        frontBase +
+        "/?tab=loans&subtab=loans&member=" +
+        encodeURIComponent(String(loanTarget.memberId)) +
+        "&loanId=" +
+        encodeURIComponent(id);
       return renderActionHtmlPage(
         coopName,
         "Due Date Updated",
@@ -1283,7 +1390,10 @@ function handleEmailActionGet(params) {
           " loan due date is now set to " +
           newDue +
           ".",
-        "success"
+        "success",
+        '<div style="margin-top:12px;"><a href="' +
+          escapeHtml(updatedLoanUrl) +
+          '" style="display:inline-block;background:#0f766e;color:#ffffff;font-weight:700;font-size:13px;padding:10px 18px;border-radius:10px;text-decoration:none;">View Loan Details &rarr;</a></div>'
       );
     }
 
@@ -1378,18 +1488,41 @@ function handleEmailActionGet(params) {
             : "Your loan request was declined.",
         amountLabel: amountLabel,
         extraLine: assignedDue ? "Loan Due Date: " + assignedDue : "",
+        viewUrl:
+          frontBase +
+          (kind === "repayment"
+            ? "/member/?history=repayments"
+            : "/member/?history=loans"),
+        viewLabel:
+          kind === "repayment" ? "View My Repayments" : "View My Loans",
         tone: isApprove ? "success" : "error",
       });
     } catch (mailErr) {
       Logger.log("Member email failed: " + mailErr);
     }
 
-    var extraDueForm = "";
+    const adminViewLink =
+      kind === "repayment"
+        ? frontBase +
+          "/?tab=loans&subtab=repayments&member=" +
+          encodeURIComponent(String(loanTarget.memberId))
+        : frontBase +
+          "/?tab=loans&subtab=loans&member=" +
+          encodeURIComponent(String(loanTarget.memberId)) +
+          "&loanId=" +
+          encodeURIComponent(id);
+
+    var extraDueForm =
+      '<div style="margin-top:12px;"><a href="' +
+      escapeHtml(adminViewLink) +
+      '" style="display:inline-block;background:#0f766e;color:#ffffff;font-weight:700;font-size:13px;padding:10px 18px;border-radius:10px;text-decoration:none;">' +
+      (kind === "repayment" ? "Open Repayments Tab" : "View Loan Details") +
+      " &rarr;</a></div>";
     if (kind === "loan" && isApprove) {
       const baseUrl = getWebAppBaseUrl();
       const updateToken = signEmailActionToken("loan", id, "updateDue");
       if (baseUrl) {
-        extraDueForm =
+        extraDueForm +=
           '<form method="GET" action="' +
           escapeHtml(baseUrl) +
           '" style="margin-top:16px;padding-top:16px;border-top:1px solid #e2e8f0;text-align:left;">' +

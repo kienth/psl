@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   Check,
   X,
@@ -79,6 +79,38 @@ export function LoansView() {
   const [selectedLoan, setSelectedLoan] = useState<LoanTransaction | null>(
     null
   );
+  const handledDeepLinkLoanRef = useRef<string | null>(null);
+
+  // Support deep links like ?tab=loans&subtab=pending&member=mem_01&loanId=ln_123
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    const st = params.get("subtab");
+    const m = params.get("member");
+    if (
+      st === "pending" ||
+      st === "all" ||
+      st === "loans" ||
+      st === "repayments"
+    ) {
+      setSubTab(st);
+    }
+    if (m) setMemberFilter(m);
+  }, []);
+
+  useEffect(() => {
+    if (typeof window === "undefined" || data.loans.length === 0) return;
+    const params = new URLSearchParams(window.location.search);
+    const targetLoanId = params.get("loanId");
+    if (!targetLoanId || handledDeepLinkLoanRef.current === targetLoanId) return;
+    const found = data.loans.find(
+      (l) => l.id === targetLoanId && l.type === "loan"
+    );
+    if (found) {
+      handledDeepLinkLoanRef.current = targetLoanId;
+      setSelectedLoan(found);
+    }
+  }, [data.loans]);
 
   const memberMap = useMemo(
     () => new Map(memberSummaries.map((s) => [s.member.id, s])),

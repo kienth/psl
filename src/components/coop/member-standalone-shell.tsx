@@ -35,6 +35,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { MemberAvatar } from "@/components/ui/avatar";
 import { AppShellSkeleton, DashboardSkeleton } from "@/components/ui/skeleton";
+import { InstallAppControl } from "@/components/coop/install-app-prompt";
 
 type UnifiedTab =
   | "my_portal"
@@ -43,6 +44,15 @@ type UnifiedTab =
   | "shares"
   | "loans"
   | "settings";
+
+const VALID_UNIFIED_TABS: UnifiedTab[] = [
+  "my_portal",
+  "dashboard",
+  "members",
+  "shares",
+  "loans",
+  "settings",
+];
 
 export function MemberStandaloneShell() {
   const {
@@ -91,6 +101,16 @@ export function MemberStandaloneShell() {
   const isUnifiedAdmin = Boolean(
     activeMember && activeMember.status === "active" && activeMember.isAdmin
   );
+
+  // Support email deep links like /member/?tab=loans&subtab=pending&member=...
+  useEffect(() => {
+    if (!isUnifiedAdmin || typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    const tab = params.get("tab") as UnifiedTab | null;
+    if (tab && VALID_UNIFIED_TABS.includes(tab)) {
+      setActiveTab(tab);
+    }
+  }, [isUnifiedAdmin]);
 
   // If admin permission is revoked or member logs out, reset tab back to personal portal
   useEffect(() => {
@@ -335,6 +355,10 @@ export function MemberStandaloneShell() {
 
           {/* Signed-in Admin-Member Identity + Sync Footer */}
           <div className="border-t border-border/70 p-3 space-y-2">
+            <InstallAppControl
+              variant="sidebar"
+              appName={data.settings.coopName}
+            />
             <div className="flex items-center gap-2.5 rounded-xl border border-border/70 bg-muted/35 px-2.5 py-2">
               <MemberAvatar name={activeMember.name} size="sm" />
               <div className="min-w-0 flex-1">
@@ -433,6 +457,7 @@ export function MemberStandaloneShell() {
           </div>
 
           <div className="flex items-center gap-1.5 shrink-0">
+            <InstallAppControl variant="icon" appName={data.settings.coopName} />
             {hasSheet ? (
               <Button
                 size="sm"
@@ -589,6 +614,7 @@ export function MemberStandaloneShell() {
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
+            <InstallAppControl variant="icon" appName={data.settings.coopName} />
             {hasSheet ? (
               <Button
                 size="sm"
@@ -633,8 +659,12 @@ export function MemberStandaloneShell() {
       <main className="flex-1 pb-12">
         <div
           key={selectedMemberId || "login"}
-          className="mx-auto max-w-5xl px-3.5 py-6 sm:px-6 sm:py-8 animate-page-enter"
+          className="mx-auto max-w-5xl px-3.5 py-6 sm:px-6 sm:py-8 space-y-5 animate-page-enter"
         >
+          <InstallAppControl
+            variant="banner"
+            appName={data.settings.coopName}
+          />
           <MemberPortalView
             selectedMemberId={selectedMemberId}
             onSelectMember={setSelectedMemberId}

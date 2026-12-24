@@ -134,6 +134,22 @@ export function MemberPortalView({
     "all" | "shares" | "loans" | "repayments" | "pending"
   >("all");
 
+  // Support email deep links like /member/?history=loans
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    const h = params.get("history");
+    if (
+      h === "all" ||
+      h === "shares" ||
+      h === "loans" ||
+      h === "repayments" ||
+      h === "pending"
+    ) {
+      setHistoryTab(h);
+    }
+  }, []);
+
   // Request modal state
   const [reqOpen, setReqOpen] = useState(false);
   const [reqKind, setReqKind] = useState<RequestKind>("share_in");

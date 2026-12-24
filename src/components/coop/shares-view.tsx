@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import {
   ArrowDownLeft,
   ArrowUpRight,
@@ -40,6 +40,16 @@ export function SharesView() {
   const [typeFilter, setTypeFilter] = useState<"all" | ShareTxType>("all");
   const [viewingReceipt, setViewingReceipt] =
     useState<ReceiptAttachment | null>(null);
+
+  // Support deep links like ?tab=shares&member=mem_01&type=in
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    const m = params.get("member");
+    const t = params.get("type");
+    if (m) setMemberFilter(m);
+    if (t === "in" || t === "out") setTypeFilter(t);
+  }, []);
 
   const memberMap = useMemo(
     () => new Map(memberSummaries.map((s) => [s.member.id, s])),
