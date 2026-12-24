@@ -507,12 +507,6 @@ export function MemberPortalView({
         attachmentUrl,
         attachmentName,
       });
-      notify(
-        attachmentUrl
-          ? "Share confirmation request & receipt sent!"
-          : "Share confirmation request sent!",
-        "success"
-      );
     } else if (reqKind === "loan") {
       addLoanTx({
         memberId: summary.member.id,
@@ -524,12 +518,6 @@ export function MemberPortalView({
         attachmentUrl,
         attachmentName,
       });
-      notify(
-        attachmentUrl
-          ? "Loan request & attachment sent for approval!"
-          : "Loan request sent for approval!",
-        "success"
-      );
     } else {
       addLoanTx({
         memberId: summary.member.id,
@@ -541,12 +529,6 @@ export function MemberPortalView({
         attachmentUrl,
         attachmentName,
       });
-      notify(
-        attachmentUrl
-          ? "Repayment proof uploaded for confirmation!"
-          : "Repayment submitted for confirmation!",
-        "success"
-      );
     }
 
     setReqOpen(false);

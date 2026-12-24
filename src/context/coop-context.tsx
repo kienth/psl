@@ -252,12 +252,15 @@ export function CoopProvider({ children }: { children: React.ReactNode }) {
     (tx: Omit<ShareTransaction, "id">) => {
       const created: ShareTransaction = { ...tx, id: generateId("sh") };
       mutateData((prev) => ({ ...prev, shares: [created, ...prev.shares] }));
-      notify(
-        tx.type === "in"
+      const message =
+        tx.status === "pending"
+          ? tx.attachmentUrl
+            ? "Share confirmation request & receipt sent!"
+            : "Share confirmation request sent!"
+          : tx.type === "in"
           ? `Recorded +${tx.shares} share(s) deposit`
-          : `Recorded -${tx.shares} share(s) withdrawal`,
-        "success"
-      );
+          : `Recorded -${tx.shares} share(s) withdrawal`;
+      notify(message, "success");
     },
     [mutateData, notify]
   );
@@ -306,12 +309,17 @@ export function CoopProvider({ children }: { children: React.ReactNode }) {
     (tx: Omit<LoanTransaction, "id">) => {
       const created: LoanTransaction = { ...tx, id: generateId("ln") };
       mutateData((prev) => ({ ...prev, loans: [created, ...prev.loans] }));
-      notify(
+      const message =
         tx.type === "loan"
-          ? "Loan request submitted"
-          : "Loan repayment recorded",
-        "success"
-      );
+          ? tx.attachmentUrl
+            ? "Loan request & attachment sent for approval!"
+            : "Loan request sent for approval!"
+          : tx.status === "pending"
+          ? tx.attachmentUrl
+            ? "Repayment proof uploaded for confirmation!"
+            : "Repayment submitted for confirmation!"
+          : "Loan repayment recorded";
+      notify(message, "success");
     },
     [mutateData, notify]
   );
