@@ -2,7 +2,6 @@
 
 import React, { useMemo, useState } from "react";
 import {
-  Plus,
   ArrowDownLeft,
   ArrowUpRight,
   Pencil,
@@ -44,7 +43,6 @@ export function SharesView() {
     data,
     memberSummaries,
     stats,
-    addShareTx,
     updateShareTx,
     deleteShareTx,
     updateShareStatus,
@@ -96,17 +94,6 @@ export function SharesView() {
         .reduce((acc, s) => acc + s.shares, 0),
     [data.shares]
   );
-
-  const openCreate = (defaultType: ShareTxType = "in") => {
-    setEditing(null);
-    setMemberId(data.members[0]?.id ?? "");
-    setType(defaultType);
-    setShares("1");
-    setDate(todayISO());
-    setNotes("");
-    setError("");
-    setDialogOpen(true);
-  };
 
   const openEdit = (tx: ShareTransaction) => {
     setEditing(tx);
@@ -165,26 +152,16 @@ export function SharesView() {
       }
     }
 
-    if (editing) {
-      updateShareTx({
-        ...editing,
-        memberId,
-        type,
-        shares: parsedShares,
-        unitValue: shareValue,
-        date,
-        notes: notes.trim(),
-      });
-    } else {
-      addShareTx({
-        memberId,
-        type,
-        shares: parsedShares,
-        unitValue: shareValue,
-        date,
-        notes: notes.trim(),
-      });
-    }
+    if (!editing) return;
+    updateShareTx({
+      ...editing,
+      memberId,
+      type,
+      shares: parsedShares,
+      unitValue: shareValue,
+      date,
+      notes: notes.trim(),
+    });
     setDialogOpen(false);
   };
 
@@ -197,33 +174,14 @@ export function SharesView() {
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight">Shares Ledger</h1>
-          <p className="text-sm text-muted-foreground">
-            Fixed unit value:{" "}
-            <span className="font-semibold text-foreground">
-              {formatCurrency(shareValue, sym)} / share
-            </span>
-          </p>
-        </div>
-        <div className="flex gap-2">
-          <Button
-            variant="outline"
-            onClick={() => openCreate("out")}
-            disabled={data.members.length === 0}
-            className="flex-1 sm:flex-none"
-          >
-            <ArrowUpRight className="h-4 w-4 text-rose-600" /> Withdraw
-          </Button>
-          <Button
-            onClick={() => openCreate("in")}
-            disabled={data.members.length === 0}
-            className="flex-1 sm:flex-none"
-          >
-            <Plus className="h-4 w-4" /> Add Shares
-          </Button>
-        </div>
+      <div className="flex flex-col gap-1">
+        <h1 className="text-2xl font-bold tracking-tight">Shares Ledger</h1>
+        <p className="text-sm text-muted-foreground">
+          Review and confirm member share submissions • Fixed unit value:{" "}
+          <span className="font-semibold text-foreground">
+            {formatCurrency(shareValue, sym)} / share
+          </span>
+        </p>
       </div>
 
       {/* Summary Strip */}
@@ -336,7 +294,7 @@ export function SharesView() {
               description={
                 memberFilter !== "all" || typeFilter !== "all"
                   ? "No transactions match your current filters."
-                  : "Record a member's share deposit to start building cooperative share capital."
+                  : "Member share deposits submitted through the Member Portal will appear here for confirmation."
               }
               action={
                 memberFilter !== "all" || typeFilter !== "all" ? (
@@ -350,15 +308,7 @@ export function SharesView() {
                   >
                     Clear Filters
                   </Button>
-                ) : (
-                  <Button
-                    size="sm"
-                    onClick={() => openCreate("in")}
-                    disabled={data.members.length === 0}
-                  >
-                    <Plus className="h-4 w-4" /> Add Shares
-                  </Button>
-                )
+                ) : undefined
               }
             />
           ) : (
@@ -637,11 +587,11 @@ export function SharesView() {
         </div>
       </Card>
 
-      {/* Add / Edit Share Dialog */}
+      {/* Edit Share Dialog */}
       <Dialog
         open={dialogOpen}
         onOpenChange={setDialogOpen}
-        title={editing ? "Edit Share Transaction" : "Record Share Transaction"}
+        title="Edit Share Transaction"
         description={`1 share = ${formatCurrency(shareValue, sym)}`}
       >
         <form onSubmit={handleSubmit} className="space-y-4">
@@ -739,9 +689,7 @@ export function SharesView() {
             >
               Cancel
             </Button>
-            <Button type="submit">
-              {editing ? "Save Changes" : "Save Transaction"}
-            </Button>
+            <Button type="submit">Save Changes</Button>
           </div>
         </form>
       </Dialog>

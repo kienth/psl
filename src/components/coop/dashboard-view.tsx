@@ -111,18 +111,27 @@ export function DashboardView({ onNavigate }: DashboardViewProps) {
           <div className="flex flex-wrap gap-2 shrink-0">
             <Button
               size="sm"
-              onClick={() => onNavigate("shares")}
+              onClick={() => onNavigate("members")}
               className="flex-1 sm:flex-none bg-white/15 text-white border border-white/25 hover:bg-white/25 backdrop-blur-xs"
             >
-              <Plus className="h-4 w-4" /> Record Share
+              <Users className="h-4 w-4" /> Manage Members
             </Button>
-            <Button
-              size="sm"
-              onClick={() => onNavigate("loans")}
-              className="flex-1 sm:flex-none bg-white text-teal-800 hover:bg-teal-50 shadow-sm"
-            >
-              <Plus className="h-4 w-4" /> Request Loan
-            </Button>
+            {stats.totalPendingConfirmations > 0 && (
+              <Button
+                size="sm"
+                onClick={() =>
+                  onNavigate(
+                    stats.pendingLoansCount + stats.pendingRepaymentsCount > 0
+                      ? "loans"
+                      : "shares"
+                  )
+                }
+                className="flex-1 sm:flex-none bg-white text-teal-800 hover:bg-teal-50 shadow-sm"
+              >
+                <Clock className="h-4 w-4" /> Review Pending (
+                {stats.totalPendingConfirmations})
+              </Button>
+            )}
           </div>
         </div>
       </div>

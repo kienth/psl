@@ -2,7 +2,6 @@
 
 import React, { useMemo, useState } from "react";
 import {
-  Plus,
   Check,
   X,
   Pencil,
@@ -73,7 +72,6 @@ export function LoansView() {
     data,
     memberSummaries,
     stats,
-    addLoanTx,
     updateLoanTx,
     deleteLoanTx,
     updateLoanStatus,
@@ -122,19 +120,6 @@ export function LoansView() {
         return true;
       });
   }, [data.loans, memberFilter, subTab]);
-
-  const openCreate = (defaultType: LoanTxType) => {
-    setEditing(null);
-    setMemberId(data.members[0]?.id ?? "");
-    setType(defaultType);
-    setAmount("");
-    setStatus(defaultType === "loan" ? "pending" : "paid");
-    setDate(todayISO());
-    setDueDate(yearEnd);
-    setPurpose("");
-    setError("");
-    setDialogOpen(true);
-  };
 
   const openEdit = (tx: LoanTransaction) => {
     setEditing(tx);
@@ -193,28 +178,17 @@ export function LoansView() {
       }
     }
 
-    if (editing) {
-      updateLoanTx({
-        ...editing,
-        memberId,
-        type,
-        amount: numAmount,
-        status: type === "repayment" ? "paid" : status,
-        date,
-        dueDate: type === "loan" ? dueDate : undefined,
-        purpose: purpose.trim(),
-      });
-    } else {
-      addLoanTx({
-        memberId,
-        type,
-        amount: numAmount,
-        status: type === "repayment" ? "paid" : status,
-        date,
-        dueDate: type === "loan" ? dueDate : undefined,
-        purpose: purpose.trim(),
-      });
-    }
+    if (!editing) return;
+    updateLoanTx({
+      ...editing,
+      memberId,
+      type,
+      amount: numAmount,
+      status: type === "repayment" ? "paid" : status,
+      date,
+      dueDate: type === "loan" ? dueDate : undefined,
+      purpose: purpose.trim(),
+    });
     setDialogOpen(false);
   };
 
@@ -227,34 +201,19 @@ export function LoansView() {
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight">Loans &amp; Approvals</h1>
-          <p className="text-sm text-muted-foreground">
-            Max loan per member is capped at{" "}
-            <span className="font-semibold text-foreground">
-              {Math.round(data.settings.maxLoanMultiplier * 100)}% of share capital
-            </span>{" "}
-            due by year-end ({yearEnd}).
-          </p>
-        </div>
-        <div className="flex gap-2">
-          <Button
-            variant="outline"
-            onClick={() => openCreate("repayment")}
-            disabled={data.members.length === 0}
-            className="flex-1 sm:flex-none"
-          >
-            <ArrowDownLeft className="h-4 w-4 text-emerald-600" /> Repayment
-          </Button>
-          <Button
-            onClick={() => openCreate("loan")}
-            disabled={data.members.length === 0}
-            className="flex-1 sm:flex-none"
-          >
-            <Plus className="h-4 w-4" /> Request Loan
-          </Button>
-        </div>
+      <div className="flex flex-col gap-1">
+        <h1 className="text-2xl font-bold tracking-tight">
+          Loans &amp; Approvals
+        </h1>
+        <p className="text-sm text-muted-foreground">
+          Review and approve member loan requests and repayments • Max loan is
+          capped at{" "}
+          <span className="font-semibold text-foreground">
+            {Math.round(data.settings.maxLoanMultiplier * 100)}% of share
+            capital
+          </span>{" "}
+          due by year-end ({yearEnd}).
+        </p>
       </div>
 
       {/* Summary Strip */}
@@ -395,7 +354,7 @@ export function LoansView() {
               description={
                 subTab === "pending"
                   ? "There are no pending loan requests or repayments awaiting review."
-                  : "Try switching tabs or selecting a different member filter."
+                  : "Member loan requests and repayments submitted via the Member Portal will appear here."
               }
               action={
                 subTab === "pending" ? (
@@ -406,15 +365,18 @@ export function LoansView() {
                   >
                     View All Records
                   </Button>
-                ) : (
+                ) : memberFilter !== "all" || subTab !== "all" ? (
                   <Button
                     size="sm"
-                    onClick={() => openCreate("loan")}
-                    disabled={data.members.length === 0}
+                    variant="outline"
+                    onClick={() => {
+                      setSubTab("all");
+                      setMemberFilter("all");
+                    }}
                   >
-                    <Plus className="h-4 w-4" /> Request Loan
+                    Reset Filters
                   </Button>
-                )
+                ) : undefined
               }
             />
           ) : (
@@ -683,20 +645,14 @@ export function LoansView() {
         </div>
       </Card>
 
-      {/* Add / Edit Loan or Repayment Dialog */}
+      {/* Edit Loan or Repayment Dialog */}
       <Dialog
         open={dialogOpen}
         onOpenChange={setDialogOpen}
-        title={
-          editing
-            ? "Edit Loan Record"
-            : type === "loan"
-            ? "New Loan Request"
-            : "Record Loan Repayment"
-        }
+        title="Edit Loan Record"
         description={
           type === "loan"
-            ? "Loan requests are validated against the member's share capital limit."
+            ? "Loan edits are validated against the member's share capital limit."
             : "Repayments reduce the member's active loan balance."
         }
       >
@@ -884,13 +840,7 @@ export function LoansView() {
             >
               Cancel
             </Button>
-            <Button type="submit">
-              {editing
-                ? "Save Changes"
-                : type === "loan"
-                ? "Submit Loan Request"
-                : "Record Repayment"}
-            </Button>
+            <Button type="submit">Save Changes</Button>
           </div>
         </form>
       </Dialog>
