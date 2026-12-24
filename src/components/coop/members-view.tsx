@@ -9,9 +9,13 @@ import {
   Mail,
   Phone,
   FileSpreadsheet,
+  Users,
+  AlertCircle,
+  MailPlus,
 } from "lucide-react";
 import { useCoop } from "@/context/coop-context";
 import { Member, MemberStatus } from "@/types/coop";
+import { isValidEmail, normalizeEmail } from "@/lib/member-auth";
 import { formatCurrency, formatDate, todayISO } from "@/lib/utils";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -22,6 +26,7 @@ import { Badge } from "@/components/ui/badge";
 import { Dialog } from "@/components/ui/dialog";
 import { Progress } from "@/components/ui/progress";
 import { MemberAvatar } from "@/components/ui/avatar";
+import { EmptyState } from "@/components/ui/empty-state";
 import { MemberLedgerModal } from "@/components/coop/member-ledger-modal";
 import {
   Table,
@@ -43,6 +48,9 @@ export function MembersView() {
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editing, setEditing] = useState<Member | null>(null);
   const [ledgerMember, setLedgerMember] = useState<Member | null>(null);
+  const [formError, setFormError] = useState("");
+  const [focusEmailOnOpen, setFocusEmailOnOpen] = useState(false);
+  const emailInputRef = React.useRef<HTMLInputElement | null>(null);
 
   const [memberCode, setMemberCode] = useState("");
   const [name, setName] = useState("");
@@ -50,6 +58,24 @@ export function MembersView() {
   const [phone, setPhone] = useState("");
   const [joinedDate, setJoinedDate] = useState(todayISO());
   const [status, setStatus] = useState<MemberStatus>("active");
+
+  React.useEffect(() => {
+    if (dialogOpen && focusEmailOnOpen) {
+      const t = setTimeout(() => {
+        emailInputRef.current?.focus();
+        setFocusEmailOnOpen(false);
+      }, 60);
+      return () => clearTimeout(t);
+    }
+  }, [dialogOpen, focusEmailOnOpen]);
+
+  const missingEmailCount = useMemo(
+    () =>
+      data.members.filter(
+        (m) => m.status === "active" && !m.email?.trim()
+      ).length,
+    [data.members]
+  );
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -80,10 +106,12 @@ export function MembersView() {
     setPhone("");
     setJoinedDate(todayISO());
     setStatus("active");
+    setFormError("");
+    setFocusEmailOnOpen(false);
     setDialogOpen(true);
   };
 
-  const openEdit = (m: Member) => {
+  const openEdit = (m: Member, focusEmail = false) => {
     setEditing(m);
     setMemberCode(m.memberCode);
     setName(m.name);
@@ -91,18 +119,46 @@ export function MembersView() {
     setPhone(m.phone);
     setJoinedDate(m.joinedDate);
     setStatus(m.status);
+    setFormError("");
+    setFocusEmailOnOpen(focusEmail);
     setDialogOpen(true);
   };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!name.trim()) return;
+    setFormError("");
+
+    const trimmedName = name.trim();
+    const normalizedEmail = normalizeEmail(email);
+
+    if (!trimmedName) {
+      setFormError("Full name is required.");
+      return;
+    }
+    if (!normalizedEmail || !isValidEmail(normalizedEmail)) {
+      setFormError("Please enter a valid login email address for this member.");
+      return;
+    }
+
+    const duplicate = data.members.find(
+      (m) =>
+        m.id !== editing?.id &&
+        Boolean(m.email?.trim()) &&
+        normalizeEmail(m.email) === normalizedEmail
+    );
+    if (duplicate) {
+      setFormError(
+        `This email is already assigned to ${duplicate.name} (${duplicate.memberCode}). Each member must have their own unique login email.`
+      );
+      return;
+    }
+
     if (editing) {
       updateMember({
         ...editing,
         memberCode: memberCode.trim() || editing.memberCode,
-        name: name.trim(),
-        email: email.trim(),
+        name: trimmedName,
+        email: normalizedEmail,
         phone: phone.trim(),
         joinedDate,
         status,
@@ -110,8 +166,8 @@ export function MembersView() {
     } else {
       addMember({
         memberCode: memberCode.trim() || nextCode(),
-        name: name.trim(),
-        email: email.trim(),
+        name: trimmedName,
+        email: normalizedEmail,
         phone: phone.trim(),
         joinedDate,
         status,
@@ -145,10 +201,28 @@ export function MembersView() {
         </Button>
       </div>
 
+      {/* Missing Login Email Callout */}
+      {missingEmailCount > 0 && (
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between rounded-xl border border-amber-200/90 bg-amber-50/70 px-4 py-3 text-xs text-amber-900 animate-card-enter">
+          <div className="flex items-start sm:items-center gap-2.5">
+            <MailPlus className="h-4 w-4 shrink-0 text-amber-700 mt-0.5 sm:mt-0" />
+            <span>
+              <strong>
+                {missingEmailCount} active member
+                {missingEmailCount === 1 ? "" : "s"}
+              </strong>{" "}
+              {missingEmailCount === 1 ? "does" : "do"} not have a login email
+              assigned yet. Assign each member&apos;s email so they can sign in
+              to the Member Portal.
+            </span>
+          </div>
+        </div>
+      )}
+
       {/* Filters */}
       <div className="flex flex-col gap-3 sm:flex-row">
         <div className="relative flex-1">
-          <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
+          <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
           <Input
             placeholder="Search by name, code, email, or phone..."
             value={search}
@@ -171,12 +245,36 @@ export function MembersView() {
       </div>
 
       {/* Member List */}
-      <Card>
+      <Card className="animate-card-enter overflow-hidden">
         <div className="p-0 sm:p-5">
           {filtered.length === 0 ? (
-            <div className="py-12 text-center text-sm text-muted-foreground">
-              No matching members found.
-            </div>
+            <EmptyState
+              icon={Users}
+              title="No matching members found"
+              description={
+                search || statusFilter !== "all"
+                  ? "Try clearing your search query or changing the status filter."
+                  : "Add your first cooperative member to begin tracking shares and loans."
+              }
+              action={
+                search || statusFilter !== "all" ? (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => {
+                      setSearch("");
+                      setStatusFilter("all");
+                    }}
+                  >
+                    Clear Filters
+                  </Button>
+                ) : (
+                  <Button size="sm" onClick={openCreate}>
+                    <Plus className="h-4 w-4" /> Add Member
+                  </Button>
+                )
+              }
+            />
           ) : (
             <>
               {/* Desktop / Tablet Table */}
@@ -210,9 +308,28 @@ export function MembersView() {
                           </div>
                         </TableCell>
                         <TableCell>
-                          <div className="text-xs text-muted-foreground space-y-0.5">
-                            <div>{s.member.email || "—"}</div>
-                            <div>{s.member.phone || "—"}</div>
+                          <div className="text-xs space-y-1">
+                            {s.member.email ? (
+                              <div className="inline-flex items-center gap-1.5 text-foreground/85 font-medium">
+                                <Mail className="h-3 w-3 text-teal-600 shrink-0" />
+                                <span className="truncate max-w-[190px]">
+                                  {s.member.email}
+                                </span>
+                              </div>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => openEdit(s.member, true)}
+                                className="inline-flex items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-[11px] font-medium text-amber-800 hover:bg-amber-100 transition-colors cursor-pointer"
+                              >
+                                <MailPlus className="h-3 w-3" /> Assign email
+                              </button>
+                            )}
+                            {s.member.phone && (
+                              <div className="text-muted-foreground">
+                                {s.member.phone}
+                              </div>
+                            )}
                           </div>
                         </TableCell>
                         <TableCell>
@@ -226,16 +343,16 @@ export function MembersView() {
                             {s.member.status}
                           </Badge>
                         </TableCell>
-                        <TableCell className="text-right font-medium">
+                        <TableCell className="text-right font-medium tabular-nums">
                           {s.totalShares}
                         </TableCell>
-                        <TableCell className="text-right font-medium text-emerald-700">
+                        <TableCell className="text-right font-semibold text-emerald-700 tabular-nums">
                           {formatCurrency(s.shareCapital, sym)}
                         </TableCell>
-                        <TableCell className="text-right font-medium">
+                        <TableCell className="text-right font-medium tabular-nums">
                           {formatCurrency(s.activeLoanBalance, sym)}
                         </TableCell>
-                        <TableCell className="text-right text-muted-foreground">
+                        <TableCell className="text-right text-muted-foreground tabular-nums">
                           {formatCurrency(s.remainingLoanable, sym)}
                         </TableCell>
                         <TableCell className="text-right">
@@ -331,20 +448,27 @@ export function MembersView() {
                       </div>
                     </div>
 
-                    {(s.member.email || s.member.phone) && (
-                      <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
-                        {s.member.email && (
-                          <span className="inline-flex items-center gap-1">
-                            <Mail className="h-3 w-3" /> {s.member.email}
-                          </span>
-                        )}
-                        {s.member.phone && (
-                          <span className="inline-flex items-center gap-1">
-                            <Phone className="h-3 w-3" /> {s.member.phone}
-                          </span>
-                        )}
-                      </div>
-                    )}
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs text-muted-foreground">
+                      {s.member.email ? (
+                        <span className="inline-flex items-center gap-1 font-medium text-foreground/85">
+                          <Mail className="h-3 w-3 text-teal-600" />{" "}
+                          {s.member.email}
+                        </span>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => openEdit(s.member, true)}
+                          className="inline-flex items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-[11px] font-medium text-amber-800 hover:bg-amber-100 transition-colors cursor-pointer"
+                        >
+                          <MailPlus className="h-3 w-3" /> Assign login email
+                        </button>
+                      )}
+                      {s.member.phone && (
+                        <span className="inline-flex items-center gap-1">
+                          <Phone className="h-3 w-3" /> {s.member.phone}
+                        </span>
+                      )}
+                    </div>
 
                     <div className="grid grid-cols-3 gap-2 text-xs">
                       <div className="rounded-md bg-muted/60 p-2">
@@ -388,9 +512,19 @@ export function MembersView() {
         open={dialogOpen}
         onOpenChange={setDialogOpen}
         title={editing ? "Edit Member" : "Add New Member"}
-        description="Member share limits are automatically calculated from their shares."
+        description="Assign a unique login email so this member can securely access their Member Portal."
       >
         <form onSubmit={handleSubmit} className="space-y-4">
+          {formError && (
+            <div
+              className="animate-shake flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50/90 p-3 text-xs font-medium text-rose-700"
+              role="alert"
+            >
+              <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
+              <span>{formError}</span>
+            </div>
+          )}
+
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div className="space-y-1.5">
               <Label htmlFor="mem-code">Member Code</Label>
@@ -428,14 +562,22 @@ export function MembersView() {
 
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div className="space-y-1.5">
-              <Label htmlFor="mem-email">Email</Label>
+              <Label htmlFor="mem-email">
+                Login Email <span className="text-rose-600">*</span>
+              </Label>
               <Input
+                ref={emailInputRef}
                 id="mem-email"
                 type="email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="member@example.com"
+                autoComplete="email"
+                required
               />
+              <p className="text-[11px] text-muted-foreground">
+                Used by this member to sign in to the Member Portal.
+              </p>
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="mem-phone">Phone</Label>
@@ -486,11 +628,15 @@ export function MembersView() {
           if (typeof window === "undefined") return;
           const basePath = process.env.NEXT_PUBLIC_BASE_PATH || "";
           const url = new URL(`${basePath}/member/`, window.location.origin);
-          url.searchParams.set("code", member.memberCode);
           navigator.clipboard
             .writeText(url.toString())
             .then(() =>
-              notify(`Copied portal link for ${member.name}`, "success")
+              notify(
+                member.email
+                  ? `Copied Member Portal link (${member.name} signs in with ${member.email})`
+                  : `Copied Member Portal link — assign an email to ${member.name} so they can sign in`,
+                "success"
+              )
             )
             .catch(() => notify("Could not copy portal link", "error"));
         }}

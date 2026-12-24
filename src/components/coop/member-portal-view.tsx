@@ -19,8 +19,17 @@ import {
   Copy,
   ArrowDownLeft,
   ArrowUpRight,
+  Mail,
+  Loader2,
+  ArrowRight,
+  Lock,
 } from "lucide-react";
 import { useCoop } from "@/context/coop-context";
+import {
+  authenticateMemberByEmail,
+  clearMemberAuth,
+  saveMemberAuthEmail,
+} from "@/lib/member-auth";
 import { uploadAttachmentToDrive } from "@/lib/storage";
 import { formatCurrency, formatHumanTimestamp, todayISO } from "@/lib/utils";
 import {
@@ -39,6 +48,7 @@ import { Badge } from "@/components/ui/badge";
 import { Dialog } from "@/components/ui/dialog";
 import { Progress } from "@/components/ui/progress";
 import { MemberAvatar } from "@/components/ui/avatar";
+import { EmptyState } from "@/components/ui/empty-state";
 import {
   ReceiptAttachment,
   ReceiptDialog,
@@ -80,9 +90,11 @@ export function MemberPortalView({
   const shareValue = data.settings.shareValue;
   const yearEnd = `${data.settings.fiscalYear}-12-31`;
 
-  // Login gate state
-  const [codeInput, setCodeInput] = useState("");
+  // Login gate state (Email Authentication)
+  const [emailInput, setEmailInput] = useState("");
   const [loginError, setLoginError] = useState("");
+  const [loginErrorKey, setLoginErrorKey] = useState(0);
+  const [authenticating, setAuthenticating] = useState(false);
 
   // Cash history filters
   const [flowFilter, setFlowFilter] = useState<"all" | "in" | "out" | "pending">(
@@ -179,26 +191,32 @@ export function MemberPortalView({
     [cashHistory]
   );
 
-  const handleCodeLogin = (e: React.FormEvent) => {
+  const handleEmailLogin = (e: React.FormEvent) => {
     e.preventDefault();
     setLoginError("");
-    const q = codeInput.trim().toLowerCase();
-    if (!q) {
-      setLoginError("Enter your Member Code (e.g., MEM-001) or email.");
-      return;
-    }
-    const found = data.members.find(
-      (m) =>
-        m.memberCode.toLowerCase() === q ||
-        m.email.toLowerCase() === q ||
-        m.name.toLowerCase() === q
-    );
-    if (!found) {
-      setLoginError("Member not found. Check your Member Code and try again.");
-      return;
-    }
-    onSelectMember(found.id);
-    setCodeInput("");
+    setAuthenticating(true);
+
+    setTimeout(() => {
+      const result = authenticateMemberByEmail(data.members, emailInput);
+      if (!result.ok) {
+        setLoginError(result.error);
+        setLoginErrorKey((k) => k + 1);
+        setAuthenticating(false);
+        return;
+      }
+
+      saveMemberAuthEmail(result.member.email);
+      onSelectMember(result.member.id);
+      setEmailInput("");
+      setAuthenticating(false);
+      notify(`Welcome back, ${result.member.name}`, "success");
+    }, 220);
+  };
+
+  const handleMemberSignOut = () => {
+    clearMemberAuth();
+    onSelectMember(null);
+    notify("Signed out of Member Portal", "default");
   };
 
   const openRequestModal = (defaultKind: RequestKind) => {
@@ -347,81 +365,104 @@ export function MemberPortalView({
     if (!summary || typeof window === "undefined") return;
     const basePath = process.env.NEXT_PUBLIC_BASE_PATH || "";
     const url = new URL(`${basePath}/member/`, window.location.origin);
-    url.searchParams.set("code", summary.member.memberCode);
     navigator.clipboard
       .writeText(url.toString())
-      .then(() => notify("Copied member portal link!", "success"))
+      .then(() => notify("Copied Member Portal link!", "success"))
       .catch(() => notify("Could not copy link", "error"));
   };
 
-  // --- Member Login / Selection Screen ---
+  // --- Member Email Login Screen ---
   if (!summary) {
     return (
-      <div className="mx-auto max-w-xl py-4 sm:py-8 space-y-6 animate-page-enter">
-        <div className="text-center space-y-2">
-          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-gradient-to-br from-teal-600 to-emerald-700 text-white shadow-sm">
-            <Landmark className="h-6 w-6" />
+      <div className="relative mx-auto max-w-md py-6 sm:py-12 space-y-6 animate-page-enter">
+        <div
+          className="pointer-events-none absolute -top-10 -left-16 h-56 w-56 rounded-full bg-teal-400/12 blur-3xl animate-float-slow"
+          aria-hidden="true"
+        />
+        <div
+          className="pointer-events-none absolute -bottom-10 -right-16 h-56 w-56 rounded-full bg-emerald-400/12 blur-3xl animate-float-slow"
+          style={{ animationDelay: "3s" }}
+          aria-hidden="true"
+        />
+
+        <div className="relative text-center space-y-2.5">
+          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-br from-teal-600 to-emerald-700 text-white shadow-[0_8px_24px_rgba(15,118,110,0.3)]">
+            <Landmark className="h-7 w-7" />
           </div>
-          <h1 className="text-2xl font-bold tracking-tight">
-            {data.settings.coopName} — Member Portal
+          <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight">
+            {data.settings.coopName}
           </h1>
           <p className="text-sm text-muted-foreground">
-            Sign in with your Member Code to view your shares, loans, co-op fund
-            availability, and submit payment receipts.
+            Member Portal Sign In
           </p>
         </div>
 
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-base">Member Sign In</CardTitle>
+        <Card className="relative shadow-[0_12px_36px_rgba(15,23,42,0.06)] border-border/90">
+          <CardHeader className="pb-4">
+            <CardTitle className="text-base">Sign in with your Email</CardTitle>
             <CardDescription>
-              Enter your Member Code (e.g., <code className="font-mono">MEM-001</code>) or email address.
+              Enter the email address assigned to your cooperative membership to
+              view your shares, loans, and submit receipts.
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
             {loginError && (
-              <div className="flex items-start gap-2 rounded-lg border border-rose-200 bg-rose-50 p-3 text-xs text-rose-700">
+              <div
+                key={loginErrorKey}
+                className="animate-shake flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50/90 p-3 text-xs font-medium text-rose-700"
+                role="alert"
+              >
                 <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
                 <span>{loginError}</span>
               </div>
             )}
-            <form onSubmit={handleCodeLogin} className="flex gap-2">
-              <Input
-                value={codeInput}
-                onChange={(e) => setCodeInput(e.target.value)}
-                placeholder="MEM-001 or email@example.com"
-                className="flex-1"
-              />
-              <Button type="submit">Access</Button>
-            </form>
 
-            {data.members.length > 0 && (
-              <div className="pt-2 space-y-2">
-                <div className="text-xs font-medium text-muted-foreground">
-                  Quick Access (Demo / Members)
-                </div>
-                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                  {data.members.map((m) => (
-                    <button
-                      key={m.id}
-                      type="button"
-                      onClick={() => onSelectMember(m.id)}
-                      className="flex items-center gap-2.5 rounded-xl border bg-background/50 p-2.5 text-left transition-all hover:border-primary/40 hover:bg-card hover:shadow-xs cursor-pointer"
-                    >
-                      <MemberAvatar name={m.name} size="sm" />
-                      <div className="min-w-0">
-                        <div className="truncate text-sm font-medium">
-                          {m.name}
-                        </div>
-                        <div className="text-xs text-muted-foreground">
-                          {m.memberCode}
-                        </div>
-                      </div>
-                    </button>
-                  ))}
+            <form onSubmit={handleEmailLogin} className="space-y-4">
+              <div className="space-y-1.5">
+                <Label htmlFor="member-login-email">Assigned Email Address</Label>
+                <div className="relative">
+                  <Mail className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                  <Input
+                    id="member-login-email"
+                    type="email"
+                    value={emailInput}
+                    onChange={(e) => setEmailInput(e.target.value)}
+                    placeholder="you@example.com"
+                    autoComplete="email"
+                    className="pl-9"
+                    disabled={authenticating}
+                    required
+                  />
                 </div>
               </div>
-            )}
+
+              <Button
+                type="submit"
+                size="lg"
+                className="w-full"
+                disabled={authenticating}
+              >
+                {authenticating ? (
+                  <>
+                    <Loader2 className="h-4 w-4 animate-spin" /> Verifying
+                    Email...
+                  </>
+                ) : (
+                  <>
+                    Sign In <ArrowRight className="h-4 w-4" />
+                  </>
+                )}
+              </Button>
+            </form>
+
+            <div className="flex items-start gap-2 rounded-xl border border-border/70 bg-muted/40 p-3 text-xs text-muted-foreground">
+              <Lock className="h-3.5 w-3.5 shrink-0 mt-0.5 text-primary" />
+              <span>
+                Only email addresses registered by your cooperative officer can
+                access this portal. Need help? Contact your cooperative admin to
+                assign or update your email.
+              </span>
+            </div>
           </CardContent>
         </Card>
 
@@ -465,9 +506,17 @@ export function MemberPortalView({
                   {summary.member.memberCode}
                 </span>
               </div>
-              <p className="text-xs sm:text-sm text-teal-100/90 mt-0.5">
-                Member Portal • 1 Share = {formatCurrency(shareValue, sym)} • FY{" "}
-                {data.settings.fiscalYear}
+              <p className="text-xs sm:text-sm text-teal-100/90 mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                {summary.member.email && (
+                  <span className="inline-flex items-center gap-1 font-medium text-white/95">
+                    <Mail className="h-3.5 w-3.5" /> {summary.member.email}
+                  </span>
+                )}
+                {summary.member.email && <span className="opacity-60">•</span>}
+                <span>
+                  1 Share = {formatCurrency(shareValue, sym)} • FY{" "}
+                  {data.settings.fiscalYear}
+                </span>
               </p>
             </div>
           </div>
@@ -477,9 +526,9 @@ export function MemberPortalView({
               size="sm"
               onClick={handleCopyLink}
               className="bg-white/15 text-white border border-white/25 hover:bg-white/25"
-              title="Copy direct link to this member's dashboard"
+              title="Copy Member Portal link"
             >
-              <Copy className="h-3.5 w-3.5" /> Share Link
+              <Copy className="h-3.5 w-3.5" /> Portal Link
             </Button>
             <Button
               size="sm"
@@ -490,11 +539,12 @@ export function MemberPortalView({
             </Button>
             <Button
               size="sm"
-              onClick={() => onSelectMember(null)}
+              onClick={handleMemberSignOut}
               className="bg-white/10 text-white border border-white/20 hover:bg-white/20"
-              title="Switch member"
+              title="Sign out"
             >
               <LogOut className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">Sign Out</span>
             </Button>
           </div>
         </div>
@@ -647,11 +697,16 @@ export function MemberPortalView({
 
         <div className="p-0 sm:p-5">
           {filteredHistory.length === 0 ? (
-            <div className="py-12 text-center text-sm text-muted-foreground">
-              No transactions match this filter yet. Click{" "}
-              <strong>Send Request</strong> to submit a share deposit, loan, or
-              repayment.
-            </div>
+            <EmptyState
+              icon={Wallet}
+              title="No transactions match this filter"
+              description="Submit a share deposit, loan request, or repayment proof to see it here."
+              action={
+                <Button size="sm" onClick={() => openRequestModal("share_in")}>
+                  <Send className="h-3.5 w-3.5" /> Send Request
+                </Button>
+              }
+            />
           ) : (
             <>
               {/* Desktop / Tablet Table */}

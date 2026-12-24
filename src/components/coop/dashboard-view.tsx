@@ -27,6 +27,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { MemberAvatar } from "@/components/ui/avatar";
+import { EmptyState } from "@/components/ui/empty-state";
 import {
   ReceiptAttachment,
   ReceiptDialog,
@@ -80,24 +81,28 @@ export function DashboardView({ onNavigate }: DashboardViewProps) {
   return (
     <div className="space-y-6">
       {/* Hero Banner */}
-      <div className="relative overflow-hidden rounded-2xl border border-teal-700/15 bg-gradient-to-br from-teal-700 via-teal-700 to-emerald-800 p-5 sm:p-6 text-white shadow-sm animate-card-enter">
+      <div className="relative overflow-hidden rounded-2xl border border-teal-700/15 bg-gradient-to-br from-teal-700 via-teal-700 to-emerald-800 p-5 sm:p-6 text-white shadow-[0_8px_28px_rgba(15,118,110,0.18)] animate-card-enter">
         <div
-          className="pointer-events-none absolute -right-12 -top-12 h-44 w-44 rounded-full bg-white/10 blur-2xl"
+          className="pointer-events-none absolute -right-12 -top-12 h-48 w-48 rounded-full bg-white/12 blur-2xl animate-float-slow"
+          aria-hidden="true"
+        />
+        <div
+          className="pointer-events-none absolute -bottom-16 left-1/3 h-40 w-40 rounded-full bg-emerald-300/15 blur-2xl"
           aria-hidden="true"
         />
         <div className="relative flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-          <div className="space-y-1">
-            <div className="inline-flex items-center gap-2 rounded-full bg-white/15 px-3 py-1 text-xs font-medium text-teal-50 backdrop-blur-xs">
+          <div className="space-y-1.5">
+            <div className="inline-flex items-center gap-2 rounded-full bg-white/15 px-3 py-1 text-xs font-medium text-teal-50 backdrop-blur-xs tabular-nums">
               <span>FY {data.settings.fiscalYear}</span>
               <span className="opacity-60">•</span>
               <span>
                 1 Share = {formatCurrency(data.settings.shareValue, sym)}
               </span>
             </div>
-            <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">
+            <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight">
               {data.settings.coopName}
             </h1>
-            <p className="text-sm text-teal-100/90">
+            <p className="text-xs sm:text-sm text-teal-100/90 tabular-nums">
               {stats.activeMembers} active members •{" "}
               {stats.totalShares.toLocaleString()} total shares • Max loan{" "}
               {Math.round(data.settings.maxLoanMultiplier * 100)}% of shares
@@ -107,14 +112,14 @@ export function DashboardView({ onNavigate }: DashboardViewProps) {
             <Button
               size="sm"
               onClick={() => onNavigate("shares")}
-              className="bg-white/15 text-white border border-white/25 hover:bg-white/25 backdrop-blur-xs"
+              className="flex-1 sm:flex-none bg-white/15 text-white border border-white/25 hover:bg-white/25 backdrop-blur-xs"
             >
               <Plus className="h-4 w-4" /> Record Share
             </Button>
             <Button
               size="sm"
               onClick={() => onNavigate("loans")}
-              className="bg-white text-teal-800 hover:bg-teal-50 shadow-sm"
+              className="flex-1 sm:flex-none bg-white text-teal-800 hover:bg-teal-50 shadow-sm"
             >
               <Plus className="h-4 w-4" /> Request Loan
             </Button>
@@ -123,24 +128,24 @@ export function DashboardView({ onNavigate }: DashboardViewProps) {
       </div>
 
       {/* KPI Cards */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid grid-cols-1 gap-3.5 sm:gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <Card
-          className="animate-card-enter hover:-translate-y-0.5 hover:shadow-md"
+          className="animate-card-enter hover:-translate-y-0.5 hover:shadow-md hover:border-teal-200/80"
           style={{ animationDelay: "40ms" }}
         >
           <CardHeader className="flex flex-row items-center justify-between pb-2">
             <CardTitle className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
               Total Share Capital
             </CardTitle>
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-teal-50 text-teal-700">
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-teal-50 text-teal-700 ring-1 ring-teal-100">
               <Coins className="h-4.5 w-4.5" />
             </div>
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold tracking-tight">
+            <div className="font-display text-2xl font-bold tracking-tight tabular-nums">
               {formatCurrency(stats.totalShareCapital, sym)}
             </div>
-            <p className="mt-1 text-xs text-muted-foreground">
+            <p className="mt-1 text-xs text-muted-foreground tabular-nums">
               {stats.totalShares.toLocaleString()} shares across{" "}
               {stats.activeMembers} active members
             </p>
@@ -148,22 +153,22 @@ export function DashboardView({ onNavigate }: DashboardViewProps) {
         </Card>
 
         <Card
-          className="animate-card-enter hover:-translate-y-0.5 hover:shadow-md"
+          className="animate-card-enter hover:-translate-y-0.5 hover:shadow-md hover:border-amber-200/80"
           style={{ animationDelay: "90ms" }}
         >
           <CardHeader className="flex flex-row items-center justify-between pb-2">
             <CardTitle className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
               Active Loans Balance
             </CardTitle>
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-amber-50 text-amber-600">
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-amber-50 text-amber-600 ring-1 ring-amber-100">
               <HandCoins className="h-4.5 w-4.5" />
             </div>
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold tracking-tight">
+            <div className="font-display text-2xl font-bold tracking-tight tabular-nums">
               {formatCurrency(stats.activeLoansOutstanding, sym)}
             </div>
-            <p className="mt-1 text-xs text-muted-foreground">
+            <p className="mt-1 text-xs text-muted-foreground tabular-nums">
               {formatCurrency(stats.totalRepayments, sym)} repaid of{" "}
               {formatCurrency(stats.totalLoansDisbursed, sym)}
             </p>
@@ -171,22 +176,22 @@ export function DashboardView({ onNavigate }: DashboardViewProps) {
         </Card>
 
         <Card
-          className="animate-card-enter hover:-translate-y-0.5 hover:shadow-md"
+          className="animate-card-enter hover:-translate-y-0.5 hover:shadow-md hover:border-emerald-200/80"
           style={{ animationDelay: "140ms" }}
         >
           <CardHeader className="flex flex-row items-center justify-between pb-2">
             <CardTitle className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
               Available Co-op Fund
             </CardTitle>
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600">
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600 ring-1 ring-emerald-100">
               <Wallet className="h-4.5 w-4.5" />
             </div>
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold tracking-tight text-emerald-700">
+            <div className="font-display text-2xl font-bold tracking-tight text-emerald-700 tabular-nums">
               {formatCurrency(stats.availableFundBalance, sym)}
             </div>
-            <p className="mt-1 text-xs text-muted-foreground">
+            <p className="mt-1 text-xs text-muted-foreground tabular-nums">
               {liquidityPct}% liquid • {deployedPct}% loaned out
             </p>
           </CardContent>
@@ -195,8 +200,8 @@ export function DashboardView({ onNavigate }: DashboardViewProps) {
         <Card
           className={`animate-card-enter hover:-translate-y-0.5 hover:shadow-md ${
             stats.totalPendingConfirmations > 0
-              ? "border-amber-200 bg-gradient-to-br from-amber-50/60 to-card"
-              : ""
+              ? "border-amber-200 bg-gradient-to-br from-amber-50/70 to-card"
+              : "hover:border-slate-300/80"
           }`}
           style={{ animationDelay: "190ms" }}
         >
@@ -204,13 +209,13 @@ export function DashboardView({ onNavigate }: DashboardViewProps) {
             <CardTitle className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
               Pending Confirmations
             </CardTitle>
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-amber-100/80 text-amber-700">
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-amber-100/80 text-amber-700 ring-1 ring-amber-200/70">
               <Clock className="h-4.5 w-4.5" />
             </div>
           </CardHeader>
           <CardContent>
-            <div className="flex items-baseline gap-2">
-              <span className="text-2xl font-bold tracking-tight">
+            <div className="flex items-baseline gap-2 tabular-nums">
+              <span className="font-display text-2xl font-bold tracking-tight">
                 {stats.totalPendingConfirmations}
               </span>
               {stats.pendingLoansAmount > 0 && (
@@ -486,14 +491,16 @@ export function DashboardView({ onNavigate }: DashboardViewProps) {
         </CardHeader>
         <CardContent>
           {memberSummaries.length === 0 ? (
-            <div className="py-10 text-center space-y-2">
-              <p className="text-sm text-muted-foreground">
-                No members yet. Add your first cooperative member to get started.
-              </p>
-              <Button size="sm" onClick={() => onNavigate("members")}>
-                <Plus className="h-4 w-4" /> Add Member
-              </Button>
-            </div>
+            <EmptyState
+              icon={Users}
+              title="No members yet"
+              description="Add your first cooperative member to start tracking shares and loan limits."
+              action={
+                <Button size="sm" onClick={() => onNavigate("members")}>
+                  <Plus className="h-4 w-4" /> Add Member
+                </Button>
+              }
+            />
           ) : (
             <>
               {/* Desktop / Tablet Table */}
@@ -528,16 +535,16 @@ export function DashboardView({ onNavigate }: DashboardViewProps) {
                             </div>
                           </div>
                         </TableCell>
-                        <TableCell className="text-right font-medium">
+                        <TableCell className="text-right font-medium tabular-nums">
                           {s.totalShares}
                         </TableCell>
-                        <TableCell className="text-right font-semibold text-emerald-700">
+                        <TableCell className="text-right font-semibold text-emerald-700 tabular-nums">
                           {formatCurrency(s.shareCapital, sym)}
                         </TableCell>
-                        <TableCell className="text-right font-medium">
+                        <TableCell className="text-right font-medium tabular-nums">
                           {formatCurrency(s.activeLoanBalance, sym)}
                         </TableCell>
-                        <TableCell className="text-right text-muted-foreground">
+                        <TableCell className="text-right text-muted-foreground tabular-nums">
                           {formatCurrency(s.remainingLoanable, sym)}
                         </TableCell>
                         <TableCell>

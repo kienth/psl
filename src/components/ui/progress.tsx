@@ -16,14 +16,18 @@ export function Progress({
   return (
     <div
       className={cn(
-        "relative h-2 w-full overflow-hidden rounded-full bg-secondary",
+        "relative h-2 w-full overflow-hidden rounded-full bg-secondary/90",
         className
       )}
+      role="progressbar"
+      aria-valuenow={clamped}
+      aria-valuemin={0}
+      aria-valuemax={100}
       {...props}
     >
       <div
         className={cn(
-          "h-full bg-primary transition-all duration-300",
+          "h-full rounded-full bg-primary transition-all duration-500 ease-out",
           indicatorClassName
         )}
         style={{ width: `${clamped}%` }}

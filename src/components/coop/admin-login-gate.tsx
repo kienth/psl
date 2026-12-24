@@ -10,6 +10,8 @@ import {
   Lock,
   User,
   UserCheck,
+  Loader2,
+  ArrowRight,
 } from "lucide-react";
 import { useCoop } from "@/context/coop-context";
 import {
@@ -68,33 +70,55 @@ export function AdminLoginGate({ onSuccess }: AdminLoginGateProps) {
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
+  const [errorKey, setErrorKey] = useState(0);
+  const [submitting, setSubmitting] = useState(false);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     setError("");
+    setSubmitting(true);
 
-    const expectedPassword = getTodayAdminPassword();
-    if (username.trim() !== "admin" || password !== expectedPassword) {
-      setError("Invalid username or password.");
-      return;
-    }
+    setTimeout(() => {
+      const expectedPassword = getTodayAdminPassword();
+      if (username.trim() !== "admin" || password !== expectedPassword) {
+        setError("Invalid username or password. Please try again.");
+        setErrorKey((k) => k + 1);
+        setSubmitting(false);
+        return;
+      }
 
-    try {
-      window.sessionStorage.setItem(ADMIN_AUTH_STORAGE_KEY, getTodayDateStamp());
-    } catch {
-      // ignore
-    }
-    onSuccess();
+      try {
+        window.sessionStorage.setItem(
+          ADMIN_AUTH_STORAGE_KEY,
+          getTodayDateStamp()
+        );
+      } catch {
+        // ignore
+      }
+      setSubmitting(false);
+      onSuccess();
+    }, 220);
   };
 
   return (
-    <div className="min-h-screen bg-background flex flex-col items-center justify-center px-4 py-10">
-      <div className="w-full max-w-md space-y-6 animate-page-enter">
-        <div className="text-center space-y-2">
-          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-gradient-to-br from-teal-600 to-emerald-700 text-white shadow-sm">
-            <ShieldCheck className="h-6 w-6" />
+    <div className="relative min-h-screen overflow-hidden bg-background flex flex-col items-center justify-center px-4 py-10">
+      {/* Subtle Ambient Background Orbs */}
+      <div
+        className="pointer-events-none absolute -top-24 -left-24 h-72 w-72 rounded-full bg-teal-400/15 blur-3xl animate-float-slow"
+        aria-hidden="true"
+      />
+      <div
+        className="pointer-events-none absolute -bottom-24 -right-24 h-80 w-80 rounded-full bg-emerald-400/15 blur-3xl animate-float-slow"
+        style={{ animationDelay: "3s" }}
+        aria-hidden="true"
+      />
+
+      <div className="relative w-full max-w-md space-y-6 animate-page-enter">
+        <div className="text-center space-y-2.5">
+          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-br from-teal-600 to-emerald-700 text-white shadow-[0_8px_24px_rgba(15,118,110,0.3)]">
+            <ShieldCheck className="h-7 w-7" />
           </div>
-          <h1 className="text-2xl font-bold tracking-tight text-foreground">
+          <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-foreground">
             {data.settings.coopName}
           </h1>
           <p className="text-sm text-muted-foreground">
@@ -102,8 +126,8 @@ export function AdminLoginGate({ onSuccess }: AdminLoginGateProps) {
           </p>
         </div>
 
-        <Card className="shadow-sm">
-          <CardHeader>
+        <Card className="shadow-[0_12px_36px_rgba(15,23,42,0.06)] border-border/90">
+          <CardHeader className="pb-4">
             <CardTitle className="text-base">Admin Login</CardTitle>
             <CardDescription>
               Enter your administrator credentials to manage members, shares,
@@ -113,7 +137,11 @@ export function AdminLoginGate({ onSuccess }: AdminLoginGateProps) {
           <CardContent>
             <form onSubmit={handleSubmit} className="space-y-4">
               {error && (
-                <div className="flex items-start gap-2 rounded-lg border border-rose-200 bg-rose-50 p-3 text-xs text-rose-700">
+                <div
+                  key={errorKey}
+                  className="animate-shake flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50/90 p-3 text-xs font-medium text-rose-700"
+                  role="alert"
+                >
                   <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
                   <span>{error}</span>
                 </div>
@@ -122,7 +150,7 @@ export function AdminLoginGate({ onSuccess }: AdminLoginGateProps) {
               <div className="space-y-1.5">
                 <Label htmlFor="admin-user">Username</Label>
                 <div className="relative">
-                  <User className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
+                  <User className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                   <Input
                     id="admin-user"
                     value={username}
@@ -130,6 +158,7 @@ export function AdminLoginGate({ onSuccess }: AdminLoginGateProps) {
                     placeholder="Enter username"
                     autoComplete="username"
                     className="pl-9"
+                    disabled={submitting}
                     required
                   />
                 </div>
@@ -138,7 +167,7 @@ export function AdminLoginGate({ onSuccess }: AdminLoginGateProps) {
               <div className="space-y-1.5">
                 <Label htmlFor="admin-pass">Password</Label>
                 <div className="relative">
-                  <Lock className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
+                  <Lock className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                   <Input
                     id="admin-pass"
                     type={showPassword ? "text" : "password"}
@@ -147,12 +176,13 @@ export function AdminLoginGate({ onSuccess }: AdminLoginGateProps) {
                     placeholder="Enter password"
                     autoComplete="current-password"
                     className="pl-9 pr-10"
+                    disabled={submitting}
                     required
                   />
                   <button
                     type="button"
                     onClick={() => setShowPassword((v) => !v)}
-                    className="absolute right-2.5 top-2 rounded-md p-1 text-muted-foreground hover:text-foreground cursor-pointer"
+                    className="absolute right-2 top-1/2 -translate-y-1/2 rounded-md p-1.5 text-muted-foreground hover:bg-accent hover:text-foreground transition-colors cursor-pointer"
                     aria-label={showPassword ? "Hide password" : "Show password"}
                   >
                     {showPassword ? (
@@ -164,8 +194,21 @@ export function AdminLoginGate({ onSuccess }: AdminLoginGateProps) {
                 </div>
               </div>
 
-              <Button type="submit" className="w-full">
-                Sign In
+              <Button
+                type="submit"
+                size="lg"
+                className="w-full"
+                disabled={submitting}
+              >
+                {submitting ? (
+                  <>
+                    <Loader2 className="h-4 w-4 animate-spin" /> Signing In...
+                  </>
+                ) : (
+                  <>
+                    Sign In <ArrowRight className="h-4 w-4" />
+                  </>
+                )}
               </Button>
             </form>
           </CardContent>
@@ -174,10 +217,10 @@ export function AdminLoginGate({ onSuccess }: AdminLoginGateProps) {
         <div className="text-center">
           <Link
             href="/member"
-            className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground hover:text-primary transition-colors"
+            className="inline-flex items-center gap-1.5 rounded-full border border-border/80 bg-card/80 px-4 py-2 text-xs font-medium text-muted-foreground shadow-xs transition-all hover:border-primary/40 hover:text-primary hover:bg-card"
           >
-            <UserCheck className="h-3.5 w-3.5" /> Are you a member? Open Member
-            Portal
+            <UserCheck className="h-3.5 w-3.5 text-primary" /> Are you a member?
+            Open Member Portal
           </Link>
         </div>
       </div>

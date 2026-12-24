@@ -8,29 +8,47 @@ import {
   CheckCircle2,
   AlertCircle,
   Info,
+  X,
 } from "lucide-react";
 import { useCoop } from "@/context/coop-context";
+import {
+  authenticateMemberByEmail,
+  clearMemberAuth,
+  getSavedMemberAuthEmail,
+} from "@/lib/member-auth";
 import { formatCurrency } from "@/lib/utils";
 import { MemberPortalView } from "@/components/coop/member-portal-view";
 import { Button } from "@/components/ui/button";
+import { DashboardSkeleton } from "@/components/ui/skeleton";
 
 export function MemberStandaloneShell() {
-  const { data, syncing, dataSource, syncPull, toasts, dismissToast } =
+  const { data, hydrated, syncing, dataSource, syncPull, toasts, dismissToast } =
     useCoop();
   const [selectedMemberId, setSelectedMemberId] = useState<string | null>(null);
+  const [sessionChecked, setSessionChecked] = useState(false);
 
-  // Support direct links like /member/?code=MEM-001
+  // Restore & re-validate member email session against live member records
   useEffect(() => {
-    if (typeof window === "undefined") return;
-    const params = new URLSearchParams(window.location.search);
-    const code = params.get("code")?.trim().toLowerCase();
-    if (code && data.members.length > 0) {
-      const match = data.members.find(
-        (m) => m.memberCode.toLowerCase() === code
-      );
-      if (match) setSelectedMemberId(match.id);
+    if (!hydrated) return;
+    const savedEmail = getSavedMemberAuthEmail();
+    if (!savedEmail) {
+      setSelectedMemberId(null);
+      setSessionChecked(true);
+      return;
     }
-  }, [data.members]);
+
+    const result = authenticateMemberByEmail(data.members, savedEmail);
+    if (result.ok) {
+      setSelectedMemberId(result.member.id);
+    } else {
+      // Wait for initial Sheets pull if still syncing before clearing session
+      if (!syncing) {
+        clearMemberAuth();
+        setSelectedMemberId(null);
+      }
+    }
+    setSessionChecked(true);
+  }, [hydrated, data.members, syncing]);
 
   const hasSheet = Boolean(data.settings.appsScriptUrl);
 
@@ -38,23 +56,27 @@ export function MemberStandaloneShell() {
     <div className="min-h-screen bg-background text-foreground flex flex-col">
       {/* Top Global Sync Progress Bar */}
       {syncing && (
-        <div className="fixed top-0 inset-x-0 z-50 h-0.5 overflow-hidden bg-primary/15">
-          <div className="h-full w-1/2 bg-primary animate-sync-bar" />
+        <div
+          className="fixed top-0 inset-x-0 z-50 h-0.5 overflow-hidden bg-primary/15"
+          role="progressbar"
+          aria-label="Syncing with Google Sheets"
+        >
+          <div className="h-full w-1/2 bg-gradient-to-r from-teal-500 via-emerald-500 to-teal-500 animate-sync-bar" />
         </div>
       )}
 
       {/* Clean Member-Only Header (No Admin Sidebar or Links) */}
       <header className="sticky top-0 z-30 border-b border-border/80 bg-card/90 backdrop-blur-md">
-        <div className="mx-auto flex h-14 max-w-5xl items-center justify-between px-4 sm:px-6">
+        <div className="mx-auto flex h-14 max-w-5xl items-center justify-between gap-2 px-3.5 sm:px-6">
           <div className="flex items-center gap-2.5 min-w-0">
-            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-teal-600 to-emerald-700 text-white shadow-xs">
+            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-teal-600 to-emerald-700 text-white shadow-xs">
               <Landmark className="h-4 w-4" />
             </div>
             <div className="min-w-0">
-              <div className="truncate text-sm font-bold leading-tight">
+              <div className="truncate font-display text-sm font-bold leading-tight">
                 {data.settings.coopName}
               </div>
-              <div className="text-[11px] text-muted-foreground">
+              <div className="truncate text-[11px] text-muted-foreground tabular-nums">
                 Member Portal • 1 Share ={" "}
                 {formatCurrency(
                   data.settings.shareValue,
@@ -64,7 +86,7 @@ export function MemberStandaloneShell() {
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 shrink-0">
             {hasSheet ? (
               <Button
                 size="sm"
@@ -88,7 +110,13 @@ export function MemberStandaloneShell() {
                 <RefreshCw
                   className={`h-3 w-3 ${syncing ? "animate-spin" : ""}`}
                 />
-                {dataSource === "sheets" ? "Live" : "Refresh"}
+                <span className="hidden xs:inline sm:inline">
+                  {syncing
+                    ? "Syncing"
+                    : dataSource === "sheets"
+                    ? "Live"
+                    : "Refresh"}
+                </span>
               </Button>
             ) : (
               <span className="inline-flex items-center gap-1 rounded-full bg-muted px-2.5 py-1 text-[11px] font-medium text-muted-foreground">
@@ -102,40 +130,54 @@ export function MemberStandaloneShell() {
       {/* Main Content */}
       <main className="flex-1 pb-12">
         <div
-          key={selectedMemberId || "login"}
-          className="mx-auto max-w-5xl px-4 py-6 sm:px-6 sm:py-8 animate-page-enter"
+          key={!hydrated || !sessionChecked ? "loading" : selectedMemberId || "login"}
+          className="mx-auto max-w-5xl px-3.5 py-6 sm:px-6 sm:py-8 animate-page-enter"
         >
-          <MemberPortalView
-            selectedMemberId={selectedMemberId}
-            onSelectMember={setSelectedMemberId}
-            memberOnly
-          />
+          {!hydrated || !sessionChecked ? (
+            <DashboardSkeleton />
+          ) : (
+            <MemberPortalView
+              selectedMemberId={selectedMemberId}
+              onSelectMember={setSelectedMemberId}
+              memberOnly
+            />
+          )}
         </div>
       </main>
 
       {/* Toast Notifications */}
       {toasts.length > 0 && (
-        <div className="fixed bottom-6 right-4 z-50 flex flex-col gap-2 max-w-xs sm:max-w-sm">
+        <div
+          className="fixed bottom-6 left-3.5 right-3.5 sm:left-auto sm:right-5 z-50 flex flex-col gap-2 sm:max-w-sm"
+          role="status"
+          aria-live="polite"
+        >
           {toasts.map((t) => (
             <div
               key={t.id}
               onClick={() => dismissToast(t.id)}
-              className={`animate-toast-in flex items-center gap-2.5 cursor-pointer rounded-xl border px-4 py-2.5 text-sm font-medium shadow-lg transition-all ${
+              className={`animate-toast-in relative overflow-hidden flex items-center justify-between gap-2.5 cursor-pointer rounded-xl border px-4 py-3 text-sm font-medium shadow-xl backdrop-blur-md transition-all hover:scale-[1.01] ${
                 t.variant === "success"
-                  ? "border-emerald-500/30 bg-emerald-600 text-white"
+                  ? "border-emerald-400/30 bg-emerald-600/95 text-white"
                   : t.variant === "error"
-                  ? "border-rose-500/30 bg-rose-600 text-white"
-                  : "border-slate-700 bg-slate-900 text-white"
+                  ? "border-rose-400/30 bg-rose-600/95 text-white"
+                  : "border-slate-700/80 bg-slate-900/95 text-white"
               }`}
             >
-              {t.variant === "success" ? (
-                <CheckCircle2 className="h-4 w-4 shrink-0" />
-              ) : t.variant === "error" ? (
-                <AlertCircle className="h-4 w-4 shrink-0" />
-              ) : (
-                <Info className="h-4 w-4 shrink-0" />
-              )}
-              <span>{t.title}</span>
+              <span className="flex items-center gap-2.5 min-w-0">
+                {t.variant === "success" ? (
+                  <CheckCircle2 className="h-4 w-4 shrink-0" />
+                ) : t.variant === "error" ? (
+                  <AlertCircle className="h-4 w-4 shrink-0" />
+                ) : (
+                  <Info className="h-4 w-4 shrink-0" />
+                )}
+                <span className="leading-snug">{t.title}</span>
+              </span>
+              <X className="h-3.5 w-3.5 shrink-0 opacity-70 hover:opacity-100" />
+              <div className="absolute bottom-0 inset-x-0 h-0.5 bg-white/20">
+                <div className="h-full w-full bg-white/75 animate-toast-progress" />
+              </div>
             </div>
           ))}
         </div>

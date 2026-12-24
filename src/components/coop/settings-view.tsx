@@ -9,6 +9,7 @@ import {
   Download,
   CheckCircle2,
   FileSpreadsheet,
+  Loader2,
 } from "lucide-react";
 import { useCoop } from "@/context/coop-context";
 import {
@@ -122,7 +123,7 @@ export function SettingsView() {
 
       {/* Cooperative & Share Rules */}
       <form onSubmit={handleSave} className="space-y-6">
-        <Card>
+        <Card className="animate-card-enter" style={{ animationDelay: "40ms" }}>
           <CardHeader>
             <CardTitle className="text-base">
               Cooperative &amp; Fixed Share Rules
@@ -241,7 +242,7 @@ export function SettingsView() {
         </Card>
 
         {/* Google Sheets + Apps Script Integration */}
-        <Card>
+        <Card className="animate-card-enter" style={{ animationDelay: "100ms" }}>
           <CardHeader>
             <div className="flex items-center justify-between gap-2">
               <CardTitle className="text-base flex items-center gap-2">
@@ -285,7 +286,11 @@ export function SettingsView() {
                 disabled={syncing || !appsScriptUrl.trim()}
                 onClick={() => syncPull(appsScriptUrl)}
               >
-                <CloudDownload className="h-4 w-4" />
+                {syncing ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <CloudDownload className="h-4 w-4" />
+                )}
                 {syncing ? "Syncing..." : "Pull from Sheet"}
               </Button>
               <Button
@@ -293,7 +298,11 @@ export function SettingsView() {
                 disabled={syncing || !appsScriptUrl.trim()}
                 onClick={() => syncPush(appsScriptUrl)}
               >
-                <CloudUpload className="h-4 w-4" />
+                {syncing ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <CloudUpload className="h-4 w-4" />
+                )}
                 {syncing ? "Syncing..." : "Push to Sheet"}
               </Button>
             </div>
@@ -338,7 +347,7 @@ export function SettingsView() {
       </form>
 
       {/* Backup & Reset */}
-      <Card>
+      <Card className="animate-card-enter" style={{ animationDelay: "160ms" }}>
         <CardHeader>
           <CardTitle className="text-base">Data Management</CardTitle>
           <CardDescription>
