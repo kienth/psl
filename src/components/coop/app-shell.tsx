@@ -18,9 +18,18 @@ import {
   ExternalLink,
   LogOut,
   X,
+  HelpCircle,
 } from "lucide-react";
 import { useCoop } from "@/context/coop-context";
 import { formatCurrency } from "@/lib/utils";
+import {
+  buildAdminConsoleReleaseSteps,
+  buildAdminConsoleSteps,
+  getAutoTourMode,
+  saveTourState,
+  TourStep,
+} from "@/lib/app-tour";
+import { OnboardingTour } from "@/components/coop/onboarding-tour";
 import { DashboardView } from "@/components/coop/dashboard-view";
 import { MembersView } from "@/components/coop/members-view";
 import { SharesView } from "@/components/coop/shares-view";
@@ -62,6 +71,11 @@ export function AppShell() {
   const [activeTab, setActiveTab] = useState<NavTab>("dashboard");
   const [authChecked, setAuthChecked] = useState(false);
   const [authenticated, setAuthenticated] = useState(false);
+  const [tourOpen, setTourOpen] = useState(false);
+  const [tourMode, setTourMode] = useState<
+    "first_access" | "release_update" | "manual"
+  >("first_access");
+  const [tourSteps, setTourSteps] = useState<TourStep[]>([]);
 
   useEffect(() => {
     setAuthenticated(isAdminAuthenticatedToday());
@@ -95,6 +109,45 @@ export function AppShell() {
   const handleLogout = () => {
     clearAdminAuth();
     setAuthenticated(false);
+    setTourOpen(false);
+  };
+
+  // Auto-launch Admin Console tutorial on first access or when a new release goes live
+  useEffect(() => {
+    if (!authChecked || !hydrated || !authenticated) return;
+    const autoMode = getAutoTourMode("admin-console");
+    if (!autoMode) return;
+
+    const steps =
+      autoMode === "release_update"
+        ? buildAdminConsoleReleaseSteps()
+        : buildAdminConsoleSteps(data.settings.coopName);
+
+    if (steps.length === 0) return;
+
+    const timer = window.setTimeout(() => {
+      setTourMode(autoMode);
+      setTourSteps(steps);
+      setTourOpen(true);
+    }, 450);
+
+    return () => window.clearTimeout(timer);
+  }, [authChecked, hydrated, authenticated, data.settings.coopName]);
+
+  const handleOpenManualTour = () => {
+    setTourMode("manual");
+    setTourSteps(buildAdminConsoleSteps(data.settings.coopName));
+    setTourOpen(true);
+  };
+
+  const handleSwitchToFullTour = () => {
+    setTourMode("manual");
+    setTourSteps(buildAdminConsoleSteps(data.settings.coopName));
+  };
+
+  const handleCloseTour = () => {
+    saveTourState("admin-console");
+    setTourOpen(false);
   };
 
   if (!authChecked || !hydrated) {
@@ -165,7 +218,11 @@ export function AppShell() {
           </div>
         </div>
 
-        <nav className="flex-1 space-y-1 p-3" aria-label="Main navigation">
+        <nav
+          data-tour="admin-console-sidebar-nav"
+          className="flex-1 space-y-1 p-3"
+          aria-label="Main navigation"
+        >
           {navItems.map((item) => {
             const Icon = item.icon;
             const active = activeTab === item.id;
@@ -208,7 +265,10 @@ export function AppShell() {
         </nav>
 
         {/* Sync Status & Member Portal Link Footer */}
-        <div className="border-t border-border/70 p-3 space-y-2">
+        <div
+          data-tour="admin-console-footer"
+          className="border-t border-border/70 p-3 space-y-2"
+        >
           <InstallAppControl
             variant="sidebar"
             appName={data.settings.coopName}
@@ -277,6 +337,16 @@ export function AppShell() {
             type="button"
             variant="ghost"
             size="sm"
+            onClick={handleOpenManualTour}
+            className="w-full justify-start text-xs text-muted-foreground hover:text-primary hover:bg-primary/5"
+          >
+            <HelpCircle className="h-3.5 w-3.5" /> App Guide
+          </Button>
+
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
             onClick={handleLogout}
             className="w-full justify-start text-xs text-muted-foreground hover:text-rose-700 hover:bg-rose-50"
           >
@@ -305,7 +375,20 @@ export function AppShell() {
           </div>
         </div>
 
-        <div className="flex items-center gap-1.5 shrink-0">
+        <div
+          data-tour="admin-console-mobile-actions"
+          className="flex items-center gap-1.5 shrink-0"
+        >
+          <Button
+            size="icon"
+            variant="ghost"
+            onClick={handleOpenManualTour}
+            className="h-8 w-8 text-muted-foreground hover:text-primary hover:bg-primary/5"
+            title="App Guide & Tutorial"
+            aria-label="Open App Guide"
+          >
+            <HelpCircle className="h-4 w-4" />
+          </Button>
           <InstallAppControl variant="icon" appName={data.settings.coopName} />
           <Link
             href="/member"
@@ -384,6 +467,7 @@ export function AppShell() {
 
       {/* Mobile / Tablet Bottom Navigation */}
       <nav
+        data-tour="admin-console-bottom-nav"
         className="fixed bottom-0 inset-x-0 z-30 border-t border-border/80 bg-card/94 backdrop-blur-md pb-safe lg:hidden shadow-[0_-4px_16px_rgba(15,23,42,0.05)]"
         aria-label="Mobile navigation"
       >
@@ -419,6 +503,15 @@ export function AppShell() {
           })}
         </div>
       </nav>
+
+      <OnboardingTour
+        open={tourOpen}
+        steps={tourSteps}
+        mode={tourMode}
+        onFinish={handleCloseTour}
+        onSkip={handleCloseTour}
+        onSwitchToFullTour={handleSwitchToFullTour}
+      />
 
       {/* Toast Notifications with Auto-Dismiss Bar */}
       {toasts.length > 0 && (

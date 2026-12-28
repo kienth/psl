@@ -22,6 +22,7 @@ import {
   LogOut,
   ChevronRight,
   Check,
+  HelpCircle,
 } from "lucide-react";
 import { useCoop } from "@/context/coop-context";
 import {
@@ -31,9 +32,17 @@ import {
 } from "@/lib/member-auth";
 import { formatCurrency } from "@/lib/utils";
 import {
+  buildMemberOnboardingSteps,
+  buildMemberReleaseSteps,
+  getAutoTourMode,
+  saveTourState,
+  TourStep,
+} from "@/lib/app-tour";
+import {
   MemberHistoryTab,
   MemberPortalView,
 } from "@/components/coop/member-portal-view";
+import { OnboardingTour } from "@/components/coop/onboarding-tour";
 import { DashboardView } from "@/components/coop/dashboard-view";
 import { MembersView } from "@/components/coop/members-view";
 import { SharesView } from "@/components/coop/shares-view";
@@ -80,6 +89,11 @@ export function MemberStandaloneShell() {
   const [historyTab, setHistoryTab] = useState<MemberHistoryTab>("shares");
   const [historyScrollSignal, setHistoryScrollSignal] = useState(0);
   const [adminSheetOpen, setAdminSheetOpen] = useState(false);
+  const [tourOpen, setTourOpen] = useState(false);
+  const [tourMode, setTourMode] = useState<
+    "first_access" | "release_update" | "manual"
+  >("first_access");
+  const [tourSteps, setTourSteps] = useState<TourStep[]>([]);
 
   // Restore & re-validate PIN-verified member session against live member records
   useEffect(() => {
@@ -161,6 +175,79 @@ export function MemberStandaloneShell() {
       document.body.style.overflow = "";
     };
   }, [adminSheetOpen]);
+
+  // Automatically launch tutorial on first access OR when a new release update goes live
+  useEffect(() => {
+    if (!hydrated || !sessionChecked || !activeMember) {
+      setTourOpen(false);
+      return;
+    }
+    if (activeTab !== "my_portal") return;
+
+    const scopeId = `member:${activeMember.id}`;
+    const autoMode = getAutoTourMode(scopeId);
+    if (!autoMode) return;
+
+    const steps =
+      autoMode === "release_update"
+        ? buildMemberReleaseSteps(isUnifiedAdmin)
+        : buildMemberOnboardingSteps({
+            coopName: data.settings.coopName,
+            isAdmin: isUnifiedAdmin,
+          });
+
+    if (steps.length === 0) return;
+
+    const timer = window.setTimeout(() => {
+      setAdminSheetOpen(false);
+      setTourMode(autoMode);
+      setTourSteps(steps);
+      setTourOpen(true);
+    }, 450);
+
+    return () => window.clearTimeout(timer);
+  }, [
+    hydrated,
+    sessionChecked,
+    activeMember,
+    activeTab,
+    isUnifiedAdmin,
+    data.settings.coopName,
+  ]);
+
+  const handleOpenManualTour = () => {
+    if (!activeMember) return;
+    setAdminSheetOpen(false);
+    if (activeTab !== "my_portal") {
+      setActiveTab("my_portal");
+    }
+    window.scrollTo({ top: 0, behavior: "smooth" });
+    setTourMode("manual");
+    setTourSteps(
+      buildMemberOnboardingSteps({
+        coopName: data.settings.coopName,
+        isAdmin: isUnifiedAdmin,
+      })
+    );
+    window.setTimeout(() => setTourOpen(true), activeTab !== "my_portal" ? 180 : 40);
+  };
+
+  const handleSwitchToFullTour = () => {
+    setTourMode("manual");
+    setTourSteps(
+      buildMemberOnboardingSteps({
+        coopName: data.settings.coopName,
+        isAdmin: isUnifiedAdmin,
+      })
+    );
+  };
+
+  const handleCloseTour = () => {
+    if (activeMember) {
+      saveTourState(`member:${activeMember.id}`);
+    }
+    setTourOpen(false);
+  };
 
   const memberPendingCount = useMemo(() => {
     if (!activeMember) return 0;
@@ -398,6 +485,7 @@ export function MemberStandaloneShell() {
 
       {/* Fixed Bottom Tab Bar (Always displayed on Mobile / Tablet) */}
       <nav
+        data-tour="mobile-bottom-tabs"
         className="fixed bottom-0 inset-x-0 z-40 border-t border-border/80 bg-card/95 backdrop-blur-md pb-safe lg:hidden shadow-[0_-4px_16px_rgba(15,23,42,0.06)]"
         aria-label="Mobile navigation tabs"
       >
@@ -444,6 +532,7 @@ export function MemberStandaloneShell() {
           {isUnifiedAdmin && (
             <button
               type="button"
+              data-tour="mobile-admin-more"
               onClick={() => setAdminSheetOpen((prev) => !prev)}
               aria-expanded={adminSheetOpen}
               aria-haspopup="dialog"
@@ -604,7 +693,7 @@ export function MemberStandaloneShell() {
             </div>
 
             {/* Admin Controls Section */}
-            <div className="space-y-1">
+            <div data-tour="desktop-admin-nav" className="space-y-1">
               <div className="flex items-center justify-between px-3 text-[10px] font-bold uppercase tracking-wider text-muted-foreground/80">
                 <span>Admin Controls</span>
                 <ShieldCheck className="h-3 w-3 text-primary" />
@@ -722,6 +811,17 @@ export function MemberStandaloneShell() {
               type="button"
               variant="ghost"
               size="sm"
+              data-tour="header-help-btn"
+              onClick={handleOpenManualTour}
+              className="w-full justify-start text-xs text-muted-foreground hover:text-primary hover:bg-primary/5"
+            >
+              <HelpCircle className="h-3.5 w-3.5" /> App Guide
+            </Button>
+
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
               onClick={handleSignOut}
               className="w-full justify-start text-xs text-muted-foreground hover:text-rose-700 hover:bg-rose-50"
             >
@@ -754,7 +854,20 @@ export function MemberStandaloneShell() {
             </div>
           </div>
 
-          <div className="flex items-center gap-1.5 shrink-0">
+          <div
+            data-tour="mobile-header-actions"
+            className="flex items-center gap-1.5 shrink-0"
+          >
+            <Button
+              size="icon"
+              variant="ghost"
+              onClick={handleOpenManualTour}
+              className="h-8 w-8 text-muted-foreground hover:text-primary hover:bg-primary/5"
+              title="App Guide & Tutorial"
+              aria-label="Open App Guide"
+            >
+              <HelpCircle className="h-4 w-4" />
+            </Button>
             <InstallAppControl variant="icon" appName={data.settings.coopName} />
             {hasSheet ? (
               <Button
@@ -834,6 +947,15 @@ export function MemberStandaloneShell() {
 
         {mobileBottomBar}
 
+        <OnboardingTour
+          open={tourOpen}
+          steps={tourSteps}
+          mode={tourMode}
+          onFinish={handleCloseTour}
+          onSkip={handleCloseTour}
+          onSwitchToFullTour={handleSwitchToFullTour}
+        />
+
         {toastOverlay}
       </div>
     );
@@ -874,7 +996,23 @@ export function MemberStandaloneShell() {
             </div>
           </div>
 
-          <div className="flex items-center gap-2 shrink-0">
+          <div
+            data-tour="mobile-header-actions"
+            className="flex items-center gap-1.5 sm:gap-2 shrink-0"
+          >
+            {activeMember && (
+              <Button
+                size="icon"
+                variant="ghost"
+                data-tour="header-help-btn"
+                onClick={handleOpenManualTour}
+                className="h-8 w-8 text-muted-foreground hover:text-primary hover:bg-primary/5"
+                title="App Guide & Tutorial"
+                aria-label="Open App Guide"
+              >
+                <HelpCircle className="h-4 w-4" />
+              </Button>
+            )}
             <InstallAppControl variant="icon" appName={data.settings.coopName} />
             {hasSheet ? (
               <Button
@@ -938,6 +1076,15 @@ export function MemberStandaloneShell() {
       </main>
 
       {mobileBottomBar}
+
+      <OnboardingTour
+        open={tourOpen}
+        steps={tourSteps}
+        mode={tourMode}
+        onFinish={handleCloseTour}
+        onSkip={handleCloseTour}
+        onSwitchToFullTour={handleSwitchToFullTour}
+      />
 
       {toastOverlay}
     </div>

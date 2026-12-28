@@ -946,6 +946,7 @@ export function MemberPortalView({
             </Button>
             <Button
               size="sm"
+              data-tour="send-request-btn"
               onClick={() => openRequestModal("share_in")}
               className="bg-white text-teal-800 hover:bg-teal-50 shadow-sm"
             >
@@ -965,7 +966,7 @@ export function MemberPortalView({
       </div>
 
       {/* Personal KPI Cards */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+      <div data-tour="kpi-cards" className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         <Card className="animate-card-enter hover:-translate-y-0.5 hover:shadow-md">
           <div className="p-5 flex items-start justify-between gap-3">
             <div className="space-y-1 min-w-0">
@@ -1049,7 +1050,7 @@ export function MemberPortalView({
       </div>
 
       {/* Cash In / Out History */}
-      <div ref={historyCardRef} className="scroll-mt-16">
+      <div ref={historyCardRef} data-tour="history-section" className="scroll-mt-16">
       <Card className="animate-card-enter overflow-hidden">
         <div className="border-b p-4 sm:px-5 space-y-3.5">
           {/* Row 1: Title + Mobile Active Filter Indicator */}
@@ -1083,7 +1084,10 @@ export function MemberPortalView({
           </div>
 
           {/* Row 2: Desktop Filter Tab Bar (mobile uses fixed bottom tabs) */}
-          <div className="hidden lg:flex flex-wrap gap-1.5 rounded-lg border bg-muted/40 p-1 text-xs">
+          <div
+            data-tour="desktop-history-tabs"
+            className="hidden lg:flex flex-wrap gap-1.5 rounded-lg border bg-muted/40 p-1 text-xs"
+          >
             {(
               [
                 { id: "shares", label: "Shares" },
