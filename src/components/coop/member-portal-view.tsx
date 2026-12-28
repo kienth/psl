@@ -72,6 +72,12 @@ import {
   TableRow,
 } from "@/components/ui/table";
 
+export type MemberHistoryTab =
+  | "shares"
+  | "loans"
+  | "repayments"
+  | "pending";
+
 type RequestKind = "share_in" | "loan" | "repayment";
 
 interface MemberPortalViewProps {
@@ -79,6 +85,9 @@ interface MemberPortalViewProps {
   onSelectMember: (id: string | null) => void;
   onSwitchToAdmin?: () => void;
   memberOnly?: boolean;
+  historyTab?: MemberHistoryTab;
+  onHistoryTabChange?: (tab: MemberHistoryTab) => void;
+  historyScrollSignal?: number;
 }
 
 export function MemberPortalView({
@@ -86,6 +95,9 @@ export function MemberPortalView({
   onSelectMember,
   onSwitchToAdmin,
   memberOnly = false,
+  historyTab: controlledHistoryTab,
+  onHistoryTabChange,
+  historyScrollSignal = 0,
 }: MemberPortalViewProps) {
   const {
     data,
@@ -131,26 +143,46 @@ export function MemberPortalView({
     }
   }, [authStep]);
 
-  // Transaction history filter tab
-  const [historyTab, setHistoryTab] = useState<
-    "all" | "shares" | "loans" | "repayments" | "pending"
-  >("all");
+  // Transaction history filter tab (controlled by shell on mobile, or local fallback)
+  const [internalHistoryTab, setInternalHistoryTab] =
+    useState<MemberHistoryTab>("shares");
+  const historyTab = controlledHistoryTab ?? internalHistoryTab;
+  const setHistoryTab = (tab: MemberHistoryTab) => {
+    if (onHistoryTabChange) {
+      onHistoryTabChange(tab);
+    } else {
+      setInternalHistoryTab(tab);
+    }
+  };
+  const historyCardRef = useRef<HTMLDivElement | null>(null);
+  const prevScrollSignalRef = useRef(historyScrollSignal);
 
   // Support email deep links like /member/?history=loans
   useEffect(() => {
-    if (typeof window === "undefined") return;
+    if (controlledHistoryTab !== undefined || typeof window === "undefined") {
+      return;
+    }
     const params = new URLSearchParams(window.location.search);
     const h = params.get("history");
     if (
-      h === "all" ||
       h === "shares" ||
       h === "loans" ||
       h === "repayments" ||
       h === "pending"
     ) {
-      setHistoryTab(h);
+      setInternalHistoryTab(h);
     }
-  }, []);
+  }, [controlledHistoryTab]);
+
+  // Smoothly scroll history card into view when a mobile bottom filter tab is tapped
+  useEffect(() => {
+    if (historyScrollSignal === prevScrollSignalRef.current) return;
+    prevScrollSignalRef.current = historyScrollSignal;
+    historyCardRef.current?.scrollIntoView({
+      behavior: "smooth",
+      block: "start",
+    });
+  }, [historyScrollSignal]);
 
   // Request modal state
   const [reqOpen, setReqOpen] = useState(false);
@@ -1017,24 +1049,43 @@ export function MemberPortalView({
       </div>
 
       {/* Cash In / Out History */}
+      <div ref={historyCardRef} className="scroll-mt-16">
       <Card className="animate-card-enter overflow-hidden">
         <div className="border-b p-4 sm:px-5 space-y-3.5">
-          {/* Row 1: Title */}
-          <div>
-            <h2 className="text-base font-semibold tracking-tight">
-              Cash In / Out History
-            </h2>
-            <p className="text-xs text-muted-foreground">
-              All share deposits, loans, and repayments with status and
-              receipts.
-            </p>
+          {/* Row 1: Title + Mobile Active Filter Indicator */}
+          <div className="flex items-start justify-between gap-2">
+            <div className="min-w-0">
+              <h2 className="text-base font-semibold tracking-tight">
+                Cash In / Out History
+              </h2>
+              <p className="text-xs text-muted-foreground">
+                All share deposits, loans, and repayments with status and
+                receipts.
+              </p>
+            </div>
+            <Badge
+              variant={historyTab === "pending" ? "warning" : "secondary"}
+              className="lg:hidden shrink-0 gap-1 text-[11px] capitalize"
+            >
+              <span>
+                {historyTab === "shares"
+                  ? "Shares"
+                  : historyTab === "loans"
+                  ? "Loans"
+                  : historyTab === "repayments"
+                  ? "Repayments"
+                  : "Pending"}
+              </span>
+              <span className="tabular-nums opacity-75">
+                ({filteredHistory.length})
+              </span>
+            </Badge>
           </div>
 
-          {/* Row 2: Single Clean Filter Tab Bar */}
-          <div className="flex flex-wrap gap-1.5 rounded-lg border bg-muted/40 p-1 text-xs">
+          {/* Row 2: Desktop Filter Tab Bar (mobile uses fixed bottom tabs) */}
+          <div className="hidden lg:flex flex-wrap gap-1.5 rounded-lg border bg-muted/40 p-1 text-xs">
             {(
               [
-                { id: "all", label: "All", count: cashHistory.length },
                 { id: "shares", label: "Shares" },
                 { id: "loans", label: "Loans" },
                 { id: "repayments", label: "Repayments" },
@@ -1263,6 +1314,7 @@ export function MemberPortalView({
           )}
         </div>
       </Card>
+      </div>
 
       {/* Send Request for Confirmation Dialog */}
       <Dialog

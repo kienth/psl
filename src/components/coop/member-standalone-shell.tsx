@@ -13,10 +13,15 @@ import {
   Users,
   Coins,
   HandCoins,
+  Receipt,
+  Clock,
+  MoreHorizontal,
   Settings,
   UserCheck,
   ShieldCheck,
   LogOut,
+  ChevronRight,
+  Check,
 } from "lucide-react";
 import { useCoop } from "@/context/coop-context";
 import {
@@ -25,7 +30,10 @@ import {
   getSavedMemberSession,
 } from "@/lib/member-auth";
 import { formatCurrency } from "@/lib/utils";
-import { MemberPortalView } from "@/components/coop/member-portal-view";
+import {
+  MemberHistoryTab,
+  MemberPortalView,
+} from "@/components/coop/member-portal-view";
 import { DashboardView } from "@/components/coop/dashboard-view";
 import { MembersView } from "@/components/coop/members-view";
 import { SharesView } from "@/components/coop/shares-view";
@@ -69,6 +77,9 @@ export function MemberStandaloneShell() {
   const [selectedMemberId, setSelectedMemberId] = useState<string | null>(null);
   const [sessionChecked, setSessionChecked] = useState(false);
   const [activeTab, setActiveTab] = useState<UnifiedTab>("my_portal");
+  const [historyTab, setHistoryTab] = useState<MemberHistoryTab>("shares");
+  const [historyScrollSignal, setHistoryScrollSignal] = useState(0);
+  const [adminSheetOpen, setAdminSheetOpen] = useState(false);
 
   // Restore & re-validate PIN-verified member session against live member records
   useEffect(() => {
@@ -102,6 +113,21 @@ export function MemberStandaloneShell() {
     activeMember && activeMember.status === "active" && activeMember.isAdmin
   );
 
+  // Support email deep links like /member/?history=loans
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    const h = params.get("history");
+    if (
+      h === "shares" ||
+      h === "loans" ||
+      h === "repayments" ||
+      h === "pending"
+    ) {
+      setHistoryTab(h);
+    }
+  }, []);
+
   // Support email deep links like /member/?tab=loans&subtab=pending&member=...
   useEffect(() => {
     if (!isUnifiedAdmin || typeof window === "undefined") return;
@@ -112,26 +138,349 @@ export function MemberStandaloneShell() {
     }
   }, [isUnifiedAdmin]);
 
-  // If admin permission is revoked or member logs out, reset tab back to personal portal
+  // If admin permission is revoked or member logs out, reset tab & close admin menu
   useEffect(() => {
-    if (!isUnifiedAdmin && activeTab !== "my_portal") {
-      setActiveTab("my_portal");
+    if (!isUnifiedAdmin) {
+      setAdminSheetOpen(false);
+      if (activeTab !== "my_portal") {
+        setActiveTab("my_portal");
+      }
     }
   }, [isUnifiedAdmin, activeTab]);
+
+  // Lock body scroll & support Escape key when mobile Admin More sheet is open
+  useEffect(() => {
+    if (!adminSheetOpen) return;
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setAdminSheetOpen(false);
+    };
+    document.addEventListener("keydown", handleKey);
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.removeEventListener("keydown", handleKey);
+      document.body.style.overflow = "";
+    };
+  }, [adminSheetOpen]);
+
+  const memberPendingCount = useMemo(() => {
+    if (!activeMember) return 0;
+    const pendingShares = data.shares.filter(
+      (s) => s.memberId === activeMember.id && s.status === "pending"
+    ).length;
+    const pendingLoans = data.loans.filter(
+      (l) =>
+        l.memberId === activeMember.id &&
+        l.type !== "interest" &&
+        l.status === "pending"
+    ).length;
+    return pendingShares + pendingLoans;
+  }, [activeMember, data.shares, data.loans]);
+
+  const adminPendingTotal =
+    stats.pendingSharesCount +
+    stats.pendingLoansCount +
+    stats.pendingRepaymentsCount;
+
+  const adminNavItems: {
+    id: Exclude<UnifiedTab, "my_portal">;
+    label: string;
+    description: string;
+    icon: React.ComponentType<{ className?: string }>;
+    badge?: number;
+  }[] = [
+    {
+      id: "dashboard",
+      label: "Overview",
+      description: "Fund summary, KPIs & recent activity",
+      icon: LayoutDashboard,
+    },
+    {
+      id: "members",
+      label: "Members",
+      description: "Member directory, profiles & roles",
+      icon: Users,
+    },
+    {
+      id: "shares",
+      label: "Shares",
+      description: "Review & confirm share deposits",
+      icon: Coins,
+      badge: stats.pendingSharesCount,
+    },
+    {
+      id: "loans",
+      label: "Loans",
+      description: "Approve loans & verify repayments",
+      icon: HandCoins,
+      badge: stats.pendingLoansCount + stats.pendingRepaymentsCount,
+    },
+    {
+      id: "settings",
+      label: "Settings",
+      description: "Cooperative rules, rates & sync",
+      icon: Settings,
+    },
+  ];
+
+  const handleSelectMobileFilterTab = (tab: MemberHistoryTab) => {
+    const wasOnAdminPage = activeTab !== "my_portal";
+    const wasSameTab = !wasOnAdminPage && historyTab === tab;
+    setAdminSheetOpen(false);
+    setHistoryTab(tab);
+
+    if (wasOnAdminPage) {
+      setActiveTab("my_portal");
+      if (tab === "shares") {
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      } else {
+        setTimeout(() => setHistoryScrollSignal((n) => n + 1), 60);
+      }
+    } else if (wasSameTab) {
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    } else {
+      setHistoryScrollSignal((n) => n + 1);
+    }
+  };
+
+  const handleSelectAdminPage = (tab: Exclude<UnifiedTab, "my_portal">) => {
+    setActiveTab(tab);
+    setAdminSheetOpen(false);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
 
   const handleSignOut = () => {
     clearMemberAuth();
     setSelectedMemberId(null);
     setActiveTab("my_portal");
+    setHistoryTab("shares");
+    setAdminSheetOpen(false);
     notify("Signed out", "default");
   };
 
   const hasSheet = Boolean(data.settings.appsScriptUrl);
 
+  const mobileFilterTabs: {
+    id: MemberHistoryTab;
+    label: string;
+    icon: React.ComponentType<{ className?: string }>;
+    badge?: number;
+  }[] = [
+    { id: "shares", label: "Shares", icon: Coins },
+    { id: "loans", label: "Loans", icon: HandCoins },
+    { id: "repayments", label: "Repayments", icon: Receipt },
+    {
+      id: "pending",
+      label: "Pending",
+      icon: Clock,
+      badge: memberPendingCount,
+    },
+  ];
+
+  const mobileBottomBar = activeMember ? (
+    <>
+      {/* Admin More Pages Bottom Sheet (Mobile / Tablet) */}
+      {isUnifiedAdmin && adminSheetOpen && (
+        <div
+          className="fixed inset-0 z-40 flex items-end justify-center lg:hidden"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Admin Access Pages"
+        >
+          <div
+            className="fixed inset-0 bg-slate-950/45 backdrop-blur-[3px] animate-overlay-in"
+            onClick={() => setAdminSheetOpen(false)}
+          />
+          <div className="relative z-10 w-full max-w-xl max-h-[85vh] overflow-y-auto overscroll-contain rounded-t-2xl border-t border-x border-border/90 bg-card px-4 pt-3 pb-24 pb-safe shadow-2xl animate-dialog-in">
+            {/* Drag handle */}
+            <div
+              className="mx-auto mb-3 h-1.5 w-10 rounded-full bg-slate-300/80"
+              aria-hidden="true"
+            />
+
+            {/* Header */}
+            <div className="flex items-center justify-between gap-3 pb-3 border-b border-border/70">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+                  <ShieldCheck className="h-5 w-5" />
+                </div>
+                <div className="min-w-0">
+                  <h2 className="font-display text-base font-bold leading-tight text-foreground">
+                    Admin Access
+                  </h2>
+                  <p className="text-xs text-muted-foreground">
+                    Manage cooperative pages &amp; approvals
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setAdminSheetOpen(false)}
+                className="shrink-0 rounded-lg p-1.5 text-muted-foreground hover:bg-accent hover:text-foreground transition-colors cursor-pointer active:scale-95"
+                aria-label="Close admin menu"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            {/* Admin Pages List */}
+            <div className="mt-3 space-y-1.5">
+              {adminNavItems.map((item) => {
+                const Icon = item.icon;
+                const active = activeTab === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => handleSelectAdminPage(item.id)}
+                    aria-current={active ? "page" : undefined}
+                    className={`flex w-full items-center justify-between gap-3 rounded-xl border px-3.5 py-3 text-left transition-all duration-150 cursor-pointer active:scale-[0.99] ${
+                      active
+                        ? "border-primary/30 bg-primary/8 text-primary shadow-xs"
+                        : "border-border/70 bg-background/40 text-foreground hover:bg-accent/70"
+                    }`}
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div
+                        className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ${
+                          active
+                            ? "bg-primary text-primary-foreground shadow-xs"
+                            : "bg-muted text-muted-foreground"
+                        }`}
+                      >
+                        <Icon className="h-4 w-4" />
+                      </div>
+                      <div className="min-w-0">
+                        <div className="text-sm font-semibold leading-tight">
+                          {item.label}
+                        </div>
+                        <div className="truncate text-xs text-muted-foreground mt-0.5">
+                          {item.description}
+                        </div>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                      {item.badge ? (
+                        <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-bold tabular-nums text-amber-800 ring-1 ring-amber-200/80">
+                          {item.badge}
+                        </span>
+                      ) : null}
+                      {active ? (
+                        <Check className="h-4 w-4 text-primary" />
+                      ) : (
+                        <ChevronRight className="h-4 w-4 text-muted-foreground/70" />
+                      )}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Quick Return to My Portal when currently on an Admin Page */}
+            {activeTab !== "my_portal" && (
+              <div className="mt-3 pt-3 border-t border-border/70">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActiveTab("my_portal");
+                    setAdminSheetOpen(false);
+                    window.scrollTo({ top: 0, behavior: "smooth" });
+                  }}
+                  className="flex w-full items-center justify-center gap-2 rounded-xl border border-input bg-card px-3.5 py-2.5 text-xs font-semibold text-foreground shadow-xs transition-colors hover:bg-accent cursor-pointer active:scale-[0.99]"
+                >
+                  <UserCheck className="h-4 w-4 text-primary" />
+                  Back to My Member Portal
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Fixed Bottom Tab Bar (Always displayed on Mobile / Tablet) */}
+      <nav
+        className="fixed bottom-0 inset-x-0 z-40 border-t border-border/80 bg-card/95 backdrop-blur-md pb-safe lg:hidden shadow-[0_-4px_16px_rgba(15,23,42,0.06)]"
+        aria-label="Mobile navigation tabs"
+      >
+        <div
+          className={`grid h-16 px-1 mx-auto max-w-lg ${
+            isUnifiedAdmin ? "grid-cols-5" : "grid-cols-4"
+          }`}
+        >
+          {mobileFilterTabs.map((item) => {
+            const Icon = item.icon;
+            const active =
+              activeTab === "my_portal" &&
+              !adminSheetOpen &&
+              historyTab === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => handleSelectMobileFilterTab(item.id)}
+                aria-current={active ? "page" : undefined}
+                className={`relative flex flex-col items-center justify-center gap-0.5 text-[11px] font-medium transition-all duration-150 cursor-pointer active:scale-95 ${
+                  active ? "text-primary font-semibold" : "text-muted-foreground"
+                }`}
+              >
+                <div
+                  className={`relative flex items-center justify-center rounded-full px-3.5 py-1 transition-all duration-200 ${
+                    active ? "bg-primary/12 scale-105" : "bg-transparent"
+                  }`}
+                >
+                  <Icon className="h-4.5 w-4.5" />
+                  {item.badge ? (
+                    <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-amber-500 px-1 text-[10px] font-bold tabular-nums text-white shadow-xs ring-2 ring-card">
+                      {item.badge}
+                    </span>
+                  ) : null}
+                </div>
+                <span className="truncate max-w-full px-0.5 leading-tight">
+                  {item.label}
+                </span>
+              </button>
+            );
+          })}
+
+          {isUnifiedAdmin && (
+            <button
+              type="button"
+              onClick={() => setAdminSheetOpen((prev) => !prev)}
+              aria-expanded={adminSheetOpen}
+              aria-haspopup="dialog"
+              className={`relative flex flex-col items-center justify-center gap-0.5 text-[11px] font-medium transition-all duration-150 cursor-pointer active:scale-95 ${
+                adminSheetOpen || activeTab !== "my_portal"
+                  ? "text-primary font-semibold"
+                  : "text-muted-foreground"
+              }`}
+            >
+              <div
+                className={`relative flex items-center justify-center rounded-full px-3.5 py-1 transition-all duration-200 ${
+                  adminSheetOpen || activeTab !== "my_portal"
+                    ? "bg-primary/12 scale-105"
+                    : "bg-transparent"
+                }`}
+              >
+                <MoreHorizontal className="h-4.5 w-4.5" />
+                {adminPendingTotal > 0 ? (
+                  <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-amber-500 px-1 text-[10px] font-bold tabular-nums text-white shadow-xs ring-2 ring-card">
+                    {adminPendingTotal}
+                  </span>
+                ) : null}
+              </div>
+              <span className="truncate max-w-full px-0.5 leading-tight">
+                More
+              </span>
+            </button>
+          )}
+        </div>
+      </nav>
+    </>
+  ) : null;
+
   const toastOverlay = toasts.length > 0 && (
     <div
-      className={`fixed left-3.5 right-3.5 sm:left-auto sm:right-5 z-50 flex flex-col gap-2 sm:max-w-sm ${
-        isUnifiedAdmin ? "bottom-20 lg:bottom-6" : "bottom-6"
+      className={`fixed left-3.5 right-3.5 sm:left-auto sm:right-5 z-[60] flex flex-col gap-2 sm:max-w-sm ${
+        activeMember ? "bottom-20 lg:bottom-6" : "bottom-6"
       }`}
       role="status"
       aria-live="polite"
@@ -181,57 +530,6 @@ export function MemberStandaloneShell() {
 
   // --- Unified Member + Admin Portal (for Members assigned as Admin) ---
   if (isUnifiedAdmin && activeMember) {
-    const adminNavItems: {
-      id: Exclude<UnifiedTab, "my_portal">;
-      label: string;
-      shortLabel: string;
-      icon: React.ComponentType<{ className?: string }>;
-      badge?: number;
-    }[] = [
-      {
-        id: "dashboard",
-        label: "Overview",
-        shortLabel: "Overview",
-        icon: LayoutDashboard,
-      },
-      { id: "members", label: "Members", shortLabel: "Members", icon: Users },
-      {
-        id: "shares",
-        label: "Shares",
-        shortLabel: "Shares",
-        icon: Coins,
-        badge: stats.pendingSharesCount,
-      },
-      {
-        id: "loans",
-        label: "Loans",
-        shortLabel: "Loans",
-        icon: HandCoins,
-        badge: stats.pendingLoansCount + stats.pendingRepaymentsCount,
-      },
-      {
-        id: "settings",
-        label: "Settings",
-        shortLabel: "Settings",
-        icon: Settings,
-      },
-    ];
-
-    const mobileNavItems: {
-      id: UnifiedTab;
-      label: string;
-      icon: React.ComponentType<{ className?: string }>;
-      badge?: number;
-    }[] = [
-      { id: "my_portal", label: "My Portal", icon: UserCheck },
-      ...adminNavItems.map((i) => ({
-        id: i.id,
-        label: i.shortLabel,
-        icon: i.icon,
-        badge: i.badge,
-      })),
-    ];
-
     return (
       <div className="min-h-screen bg-background text-foreground flex flex-col lg:flex-row">
         {/* Top Global Sync Progress Bar */}
@@ -519,10 +817,13 @@ export function MemberStandaloneShell() {
                 selectedMemberId={selectedMemberId}
                 onSelectMember={setSelectedMemberId}
                 memberOnly
+                historyTab={historyTab}
+                onHistoryTabChange={setHistoryTab}
+                historyScrollSignal={historyScrollSignal}
               />
             )}
             {activeTab === "dashboard" && (
-              <DashboardView onNavigate={(t) => setActiveTab(t)} />
+              <DashboardView onNavigate={(t) => handleSelectAdminPage(t)} />
             )}
             {activeTab === "members" && <MembersView />}
             {activeTab === "shares" && <SharesView />}
@@ -531,47 +832,7 @@ export function MemberStandaloneShell() {
           </div>
         </main>
 
-        {/* Mobile / Tablet Bottom Navigation (My Portal + Admin Tabs) */}
-        <nav
-          className="fixed bottom-0 inset-x-0 z-30 border-t border-border/80 bg-card/94 backdrop-blur-md pb-safe lg:hidden shadow-[0_-4px_16px_rgba(15,23,42,0.05)]"
-          aria-label="Mobile unified navigation"
-        >
-          <div className="grid grid-cols-6 h-16 px-0.5 max-w-xl mx-auto">
-            {mobileNavItems.map((item) => {
-              const Icon = item.icon;
-              const active = activeTab === item.id;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => setActiveTab(item.id)}
-                  aria-current={active ? "page" : undefined}
-                  className={`relative flex flex-col items-center justify-center gap-0.5 text-[10px] font-medium transition-all duration-150 cursor-pointer active:scale-95 ${
-                    active
-                      ? "text-primary font-semibold"
-                      : "text-muted-foreground"
-                  }`}
-                >
-                  <div
-                    className={`relative flex items-center justify-center rounded-full px-2.5 py-1 transition-all duration-200 ${
-                      active ? "bg-primary/12 scale-105" : "bg-transparent"
-                    }`}
-                  >
-                    <Icon className="h-4 w-4" />
-                    {item.badge ? (
-                      <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-amber-500 px-1 text-[9px] font-bold tabular-nums text-white shadow-xs ring-2 ring-card">
-                        {item.badge}
-                      </span>
-                    ) : null}
-                  </div>
-                  <span className="truncate max-w-full px-0.5">
-                    {item.label}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-        </nav>
+        {mobileBottomBar}
 
         {toastOverlay}
       </div>
@@ -656,7 +917,7 @@ export function MemberStandaloneShell() {
       </header>
 
       {/* Main Content */}
-      <main className="flex-1 pb-12">
+      <main className={`flex-1 ${activeMember ? "pb-24 lg:pb-12" : "pb-12"}`}>
         <div
           key={selectedMemberId || "login"}
           className="mx-auto max-w-5xl px-3.5 py-6 sm:px-6 sm:py-8 space-y-5 animate-page-enter"
@@ -669,9 +930,14 @@ export function MemberStandaloneShell() {
             selectedMemberId={selectedMemberId}
             onSelectMember={setSelectedMemberId}
             memberOnly
+            historyTab={historyTab}
+            onHistoryTabChange={setHistoryTab}
+            historyScrollSignal={historyScrollSignal}
           />
         </div>
       </main>
+
+      {mobileBottomBar}
 
       {toastOverlay}
     </div>
