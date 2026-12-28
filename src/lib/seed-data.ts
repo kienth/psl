@@ -2,35 +2,31 @@ import { CoopData, LoanTransaction, Member, ShareTransaction } from "@/types/coo
 
 interface RealMemberSeed {
   id: string;
-  memberCode: string;
   name: string;
   monthlyShares: number; // shares per month (x 12 months = total shares)
   loanBalance: number;
-  loanDueLabel?: string;
 }
 
 const REAL_2026_MEMBERS: RealMemberSeed[] = [
   {
     id: "mem_01",
-    memberCode: "MEM-001",
     name: "Acenas, Kienth James B.",
     monthlyShares: 2,
     loanBalance: 0,
-    loanDueLabel: "Every 30th of the Month",
   },
-  { id: "mem_02", memberCode: "MEM-002", name: "Acenas, Kiven John B.", monthlyShares: 2, loanBalance: 13922.75 },
-  { id: "mem_03", memberCode: "MEM-003", name: "Acenas, Valerie Mae V.", monthlyShares: 2, loanBalance: 0 },
-  { id: "mem_04", memberCode: "MEM-004", name: "Adlaw, Christian Rey C.", monthlyShares: 4, loanBalance: 0 },
-  { id: "mem_05", memberCode: "MEM-005", name: "Adlaw, Fretzie Rose D.", monthlyShares: 4, loanBalance: 11610.88 },
-  { id: "mem_06", memberCode: "MEM-006", name: "Alquiza, Divine Joyce T.", monthlyShares: 3, loanBalance: 0 },
-  { id: "mem_07", memberCode: "MEM-007", name: "Baco, Gabriel Jan Joey R.", monthlyShares: 5, loanBalance: 0 },
-  { id: "mem_08", memberCode: "MEM-008", name: "Baco, Karl Angelo R.", monthlyShares: 3, loanBalance: 0 },
-  { id: "mem_09", memberCode: "MEM-009", name: "Espinosa, Jovel P.", monthlyShares: 1, loanBalance: 0 },
-  { id: "mem_10", memberCode: "MEM-010", name: "Lucero, Chris Darwin T.", monthlyShares: 4, loanBalance: 0 },
-  { id: "mem_11", memberCode: "MEM-011", name: "Norte, Loramay Salak", monthlyShares: 5, loanBalance: 26823.56 },
-  { id: "mem_12", memberCode: "MEM-012", name: "Pamisa, Atrio Franz G.", monthlyShares: 2, loanBalance: 3090.0 },
-  { id: "mem_13", memberCode: "MEM-013", name: "Sajulan, Marian Dae P.", monthlyShares: 2, loanBalance: 0 },
-  { id: "mem_14", memberCode: "MEM-014", name: "Sajulan, Mark Louis D.", monthlyShares: 2, loanBalance: 0 },
+  { id: "mem_02", name: "Acenas, Kiven John B.", monthlyShares: 2, loanBalance: 13922.75 },
+  { id: "mem_03", name: "Acenas, Valerie Mae V.", monthlyShares: 2, loanBalance: 0 },
+  { id: "mem_04", name: "Adlaw, Christian Rey C.", monthlyShares: 4, loanBalance: 0 },
+  { id: "mem_05", name: "Adlaw, Fretzie Rose D.", monthlyShares: 4, loanBalance: 11610.88 },
+  { id: "mem_06", name: "Alquiza, Divine Joyce T.", monthlyShares: 3, loanBalance: 0 },
+  { id: "mem_07", name: "Baco, Gabriel Jan Joey R.", monthlyShares: 5, loanBalance: 0 },
+  { id: "mem_08", name: "Baco, Karl Angelo R.", monthlyShares: 3, loanBalance: 0 },
+  { id: "mem_09", name: "Espinosa, Jovel P.", monthlyShares: 1, loanBalance: 0 },
+  { id: "mem_10", name: "Lucero, Chris Darwin T.", monthlyShares: 4, loanBalance: 0 },
+  { id: "mem_11", name: "Norte, Loramay Salak", monthlyShares: 5, loanBalance: 26823.56 },
+  { id: "mem_12", name: "Pamisa, Atrio Franz G.", monthlyShares: 2, loanBalance: 3090.0 },
+  { id: "mem_13", name: "Sajulan, Marian Dae P.", monthlyShares: 2, loanBalance: 0 },
+  { id: "mem_14", name: "Sajulan, Mark Louis D.", monthlyShares: 2, loanBalance: 0 },
 ];
 
 const SHARE_DATES_2026: { date: string; monthLabel: string }[] = [
@@ -50,13 +46,11 @@ const SHARE_DATES_2026: { date: string; monthLabel: string }[] = [
 
 const seededMembers: Member[] = REAL_2026_MEMBERS.map((m) => ({
   id: m.id,
-  memberCode: m.memberCode,
   name: m.name,
   email: "",
   phone: "",
   joinedDate: "2026-01-01",
   status: "active",
-  loanDueLabel: m.loanDueLabel,
 }));
 
 const KIENTH_SHARE_DATES_2026: { date: string; monthLabel: string }[] = [

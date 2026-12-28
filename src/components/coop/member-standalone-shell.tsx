@@ -14,7 +14,6 @@ import {
   Coins,
   HandCoins,
   Receipt,
-  Clock,
   MoreHorizontal,
   Settings,
   UserCheck,
@@ -86,9 +85,10 @@ export function MemberStandaloneShell() {
   const [selectedMemberId, setSelectedMemberId] = useState<string | null>(null);
   const [sessionChecked, setSessionChecked] = useState(false);
   const [activeTab, setActiveTab] = useState<UnifiedTab>("my_portal");
-  const [historyTab, setHistoryTab] = useState<MemberHistoryTab>("shares");
-  const [historyScrollSignal, setHistoryScrollSignal] = useState(0);
+  const [historyTab, setHistoryTab] = useState<MemberHistoryTab>("dashboard");
   const [adminSheetOpen, setAdminSheetOpen] = useState(false);
+  const [adminSheetRendered, setAdminSheetRendered] = useState(false);
+  const [adminSheetClosing, setAdminSheetClosing] = useState(false);
   const [tourOpen, setTourOpen] = useState(false);
   const [tourMode, setTourMode] = useState<
     "first_access" | "release_update" | "manual"
@@ -132,12 +132,9 @@ export function MemberStandaloneShell() {
     if (typeof window === "undefined") return;
     const params = new URLSearchParams(window.location.search);
     const h = params.get("history");
-    if (
-      h === "shares" ||
-      h === "loans" ||
-      h === "repayments" ||
-      h === "pending"
-    ) {
+    if (h === "dashboard" || h === "pending") {
+      setHistoryTab("dashboard");
+    } else if (h === "shares" || h === "loans" || h === "repayments") {
       setHistoryTab(h);
     }
   }, []);
@@ -162,9 +159,38 @@ export function MemberStandaloneShell() {
     }
   }, [isUnifiedAdmin, activeTab]);
 
+  // Keep Admin More sheet mounted briefly while playing the smooth slide-down exit animation
+  useEffect(() => {
+    if (adminSheetOpen) {
+      setAdminSheetRendered(true);
+      setAdminSheetClosing(false);
+      return;
+    }
+
+    if (!adminSheetRendered) return;
+
+    const reducedMotion =
+      typeof window !== "undefined" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+    if (reducedMotion) {
+      setAdminSheetRendered(false);
+      setAdminSheetClosing(false);
+      return;
+    }
+
+    setAdminSheetClosing(true);
+    const timer = window.setTimeout(() => {
+      setAdminSheetRendered(false);
+      setAdminSheetClosing(false);
+    }, 200);
+
+    return () => window.clearTimeout(timer);
+  }, [adminSheetOpen, adminSheetRendered]);
+
   // Lock body scroll & support Escape key when mobile Admin More sheet is open
   useEffect(() => {
-    if (!adminSheetOpen) return;
+    if (!adminSheetRendered) return;
     const handleKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") setAdminSheetOpen(false);
     };
@@ -174,7 +200,7 @@ export function MemberStandaloneShell() {
       document.removeEventListener("keydown", handleKey);
       document.body.style.overflow = "";
     };
-  }, [adminSheetOpen]);
+  }, [adminSheetRendered]);
 
   // Automatically launch tutorial on first access OR when a new release update goes live
   useEffect(() => {
@@ -192,9 +218,9 @@ export function MemberStandaloneShell() {
       autoMode === "release_update"
         ? buildMemberReleaseSteps(isUnifiedAdmin)
         : buildMemberOnboardingSteps({
-            coopName: data.settings.coopName,
-            isAdmin: isUnifiedAdmin,
-          });
+          coopName: data.settings.coopName,
+          isAdmin: isUnifiedAdmin,
+        });
 
     if (steps.length === 0) return;
 
@@ -217,9 +243,13 @@ export function MemberStandaloneShell() {
 
   const handleOpenManualTour = () => {
     if (!activeMember) return;
+    const needsSwitch = activeTab !== "my_portal" || historyTab !== "dashboard";
     setAdminSheetOpen(false);
     if (activeTab !== "my_portal") {
       setActiveTab("my_portal");
+    }
+    if (historyTab !== "dashboard") {
+      setHistoryTab("dashboard");
     }
     window.scrollTo({ top: 0, behavior: "smooth" });
     setTourMode("manual");
@@ -229,7 +259,7 @@ export function MemberStandaloneShell() {
         isAdmin: isUnifiedAdmin,
       })
     );
-    window.setTimeout(() => setTourOpen(true), activeTab !== "my_portal" ? 180 : 40);
+    window.setTimeout(() => setTourOpen(true), needsSwitch ? 180 : 40);
   };
 
   const handleSwitchToFullTour = () => {
@@ -275,58 +305,47 @@ export function MemberStandaloneShell() {
     icon: React.ComponentType<{ className?: string }>;
     badge?: number;
   }[] = [
-    {
-      id: "dashboard",
-      label: "Overview",
-      description: "Fund summary, KPIs & recent activity",
-      icon: LayoutDashboard,
-    },
-    {
-      id: "members",
-      label: "Members",
-      description: "Member directory, profiles & roles",
-      icon: Users,
-    },
-    {
-      id: "shares",
-      label: "Shares",
-      description: "Review & confirm share deposits",
-      icon: Coins,
-      badge: stats.pendingSharesCount,
-    },
-    {
-      id: "loans",
-      label: "Loans",
-      description: "Approve loans & verify repayments",
-      icon: HandCoins,
-      badge: stats.pendingLoansCount + stats.pendingRepaymentsCount,
-    },
-    {
-      id: "settings",
-      label: "Settings",
-      description: "Cooperative rules, rates & sync",
-      icon: Settings,
-    },
-  ];
+      {
+        id: "dashboard",
+        label: "Overview",
+        description: "Fund summary, KPIs & recent activity",
+        icon: LayoutDashboard,
+      },
+      {
+        id: "members",
+        label: "Members",
+        description: "Member directory, profiles & roles",
+        icon: Users,
+      },
+      {
+        id: "shares",
+        label: "Shares",
+        description: "Review & confirm share deposits",
+        icon: Coins,
+        badge: stats.pendingSharesCount,
+      },
+      {
+        id: "loans",
+        label: "Loans",
+        description: "Approve loans & verify repayments",
+        icon: HandCoins,
+        badge: stats.pendingLoansCount + stats.pendingRepaymentsCount,
+      },
+      {
+        id: "settings",
+        label: "Settings",
+        description: "Cooperative rules, rates & sync",
+        icon: Settings,
+      },
+    ];
 
   const handleSelectMobileFilterTab = (tab: MemberHistoryTab) => {
-    const wasOnAdminPage = activeTab !== "my_portal";
-    const wasSameTab = !wasOnAdminPage && historyTab === tab;
     setAdminSheetOpen(false);
-    setHistoryTab(tab);
-
-    if (wasOnAdminPage) {
+    if (activeTab !== "my_portal") {
       setActiveTab("my_portal");
-      if (tab === "shares") {
-        window.scrollTo({ top: 0, behavior: "smooth" });
-      } else {
-        setTimeout(() => setHistoryScrollSignal((n) => n + 1), 60);
-      }
-    } else if (wasSameTab) {
-      window.scrollTo({ top: 0, behavior: "smooth" });
-    } else {
-      setHistoryScrollSignal((n) => n + 1);
     }
+    setHistoryTab(tab);
+    window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
   const handleSelectAdminPage = (tab: Exclude<UnifiedTab, "my_portal">) => {
@@ -339,7 +358,7 @@ export function MemberStandaloneShell() {
     clearMemberAuth();
     setSelectedMemberId(null);
     setActiveTab("my_portal");
-    setHistoryTab("shares");
+    setHistoryTab("dashboard");
     setAdminSheetOpen(false);
     notify("Signed out", "default");
   };
@@ -352,32 +371,39 @@ export function MemberStandaloneShell() {
     icon: React.ComponentType<{ className?: string }>;
     badge?: number;
   }[] = [
-    { id: "shares", label: "Shares", icon: Coins },
-    { id: "loans", label: "Loans", icon: HandCoins },
-    { id: "repayments", label: "Repayments", icon: Receipt },
-    {
-      id: "pending",
-      label: "Pending",
-      icon: Clock,
-      badge: memberPendingCount,
-    },
-  ];
+      {
+        id: "dashboard",
+        label: "Dashboard",
+        icon: LayoutDashboard,
+        badge: memberPendingCount,
+      },
+      { id: "shares", label: "Shares", icon: Coins },
+      { id: "loans", label: "Loans", icon: HandCoins },
+      { id: "repayments", label: "Repayments", icon: Receipt },
+    ];
 
   const mobileBottomBar = activeMember ? (
     <>
       {/* Admin More Pages Bottom Sheet (Mobile / Tablet) */}
-      {isUnifiedAdmin && adminSheetOpen && (
+      {isUnifiedAdmin && adminSheetRendered && (
         <div
-          className="fixed inset-0 z-40 flex items-end justify-center lg:hidden"
+          className={`fixed inset-0 z-40 flex items-end justify-center lg:hidden ${adminSheetClosing ? "pointer-events-none" : ""
+            }`}
           role="dialog"
           aria-modal="true"
           aria-label="Admin Access Pages"
         >
           <div
-            className="fixed inset-0 bg-slate-950/45 backdrop-blur-[3px] animate-overlay-in"
-            onClick={() => setAdminSheetOpen(false)}
+            className={`fixed inset-0 bg-slate-950/45 backdrop-blur-[3px] ${adminSheetClosing ? "animate-overlay-out" : "animate-overlay-in"
+              }`}
+            onClick={() => {
+              if (!adminSheetClosing) setAdminSheetOpen(false);
+            }}
           />
-          <div className="relative z-10 w-full max-w-xl max-h-[85vh] overflow-y-auto overscroll-contain rounded-t-2xl border-t border-x border-border/90 bg-card px-4 pt-3 pb-24 pb-safe shadow-2xl animate-dialog-in">
+          <div
+            className={`relative z-10 w-full max-w-xl max-h-[85vh] overflow-y-auto overscroll-contain rounded-t-2xl border-t border-x border-border/90 bg-card px-4 pt-3 pb-[calc(6rem+env(safe-area-inset-bottom))] shadow-2xl will-change-transform ${adminSheetClosing ? "animate-sheet-down" : "animate-sheet-up"
+              }`}
+          >
             {/* Drag handle */}
             <div
               className="mx-auto mb-3 h-1.5 w-10 rounded-full bg-slate-300/80"
@@ -420,19 +446,17 @@ export function MemberStandaloneShell() {
                     type="button"
                     onClick={() => handleSelectAdminPage(item.id)}
                     aria-current={active ? "page" : undefined}
-                    className={`flex w-full items-center justify-between gap-3 rounded-xl border px-3.5 py-3 text-left transition-all duration-150 cursor-pointer active:scale-[0.99] ${
-                      active
+                    className={`flex w-full items-center justify-between gap-3 rounded-xl border px-3.5 py-3 text-left transition-all duration-150 cursor-pointer active:scale-[0.99] ${active
                         ? "border-primary/30 bg-primary/8 text-primary shadow-xs"
                         : "border-border/70 bg-background/40 text-foreground hover:bg-accent/70"
-                    }`}
+                      }`}
                   >
                     <div className="flex items-center gap-3 min-w-0">
                       <div
-                        className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ${
-                          active
+                        className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ${active
                             ? "bg-primary text-primary-foreground shadow-xs"
                             : "bg-muted text-muted-foreground"
-                        }`}
+                          }`}
                       >
                         <Icon className="h-4 w-4" />
                       </div>
@@ -462,23 +486,7 @@ export function MemberStandaloneShell() {
               })}
             </div>
 
-            {/* Quick Return to My Portal when currently on an Admin Page */}
-            {activeTab !== "my_portal" && (
-              <div className="mt-3 pt-3 border-t border-border/70">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setActiveTab("my_portal");
-                    setAdminSheetOpen(false);
-                    window.scrollTo({ top: 0, behavior: "smooth" });
-                  }}
-                  className="flex w-full items-center justify-center gap-2 rounded-xl border border-input bg-card px-3.5 py-2.5 text-xs font-semibold text-foreground shadow-xs transition-colors hover:bg-accent cursor-pointer active:scale-[0.99]"
-                >
-                  <UserCheck className="h-4 w-4 text-primary" />
-                  Back to My Member Portal
-                </button>
-              </div>
-            )}
+
           </div>
         </div>
       )}
@@ -490,9 +498,8 @@ export function MemberStandaloneShell() {
         aria-label="Mobile navigation tabs"
       >
         <div
-          className={`grid h-16 px-1 mx-auto max-w-lg ${
-            isUnifiedAdmin ? "grid-cols-5" : "grid-cols-4"
-          }`}
+          className={`grid h-16 px-1 mx-auto max-w-lg ${isUnifiedAdmin ? "grid-cols-5" : "grid-cols-4"
+            }`}
         >
           {mobileFilterTabs.map((item) => {
             const Icon = item.icon;
@@ -506,14 +513,12 @@ export function MemberStandaloneShell() {
                 type="button"
                 onClick={() => handleSelectMobileFilterTab(item.id)}
                 aria-current={active ? "page" : undefined}
-                className={`relative flex flex-col items-center justify-center gap-0.5 text-[11px] font-medium transition-all duration-150 cursor-pointer active:scale-95 ${
-                  active ? "text-primary font-semibold" : "text-muted-foreground"
-                }`}
+                className={`relative flex flex-col items-center justify-center gap-0.5 text-[11px] font-medium transition-all duration-150 cursor-pointer active:scale-95 ${active ? "text-primary font-semibold" : "text-muted-foreground"
+                  }`}
               >
                 <div
-                  className={`relative flex items-center justify-center rounded-full px-3.5 py-1 transition-all duration-200 ${
-                    active ? "bg-primary/12 scale-105" : "bg-transparent"
-                  }`}
+                  className={`relative flex items-center justify-center rounded-full px-3.5 py-1 transition-all duration-200 ${active ? "bg-primary/12 scale-105" : "bg-transparent"
+                    }`}
                 >
                   <Icon className="h-4.5 w-4.5" />
                   {item.badge ? (
@@ -536,18 +541,16 @@ export function MemberStandaloneShell() {
               onClick={() => setAdminSheetOpen((prev) => !prev)}
               aria-expanded={adminSheetOpen}
               aria-haspopup="dialog"
-              className={`relative flex flex-col items-center justify-center gap-0.5 text-[11px] font-medium transition-all duration-150 cursor-pointer active:scale-95 ${
-                adminSheetOpen || activeTab !== "my_portal"
+              className={`relative flex flex-col items-center justify-center gap-0.5 text-[11px] font-medium transition-all duration-150 cursor-pointer active:scale-95 ${adminSheetOpen || activeTab !== "my_portal"
                   ? "text-primary font-semibold"
                   : "text-muted-foreground"
-              }`}
+                }`}
             >
               <div
-                className={`relative flex items-center justify-center rounded-full px-3.5 py-1 transition-all duration-200 ${
-                  adminSheetOpen || activeTab !== "my_portal"
+                className={`relative flex items-center justify-center rounded-full px-3.5 py-1 transition-all duration-200 ${adminSheetOpen || activeTab !== "my_portal"
                     ? "bg-primary/12 scale-105"
                     : "bg-transparent"
-                }`}
+                  }`}
               >
                 <MoreHorizontal className="h-4.5 w-4.5" />
                 {adminPendingTotal > 0 ? (
@@ -568,9 +571,8 @@ export function MemberStandaloneShell() {
 
   const toastOverlay = toasts.length > 0 && (
     <div
-      className={`fixed left-3.5 right-3.5 sm:left-auto sm:right-5 z-[60] flex flex-col gap-2 sm:max-w-sm ${
-        activeMember ? "bottom-20 lg:bottom-6" : "bottom-6"
-      }`}
+      className={`fixed left-3.5 right-3.5 sm:left-auto sm:right-5 z-[60] flex flex-col gap-2 sm:max-w-sm ${activeMember ? "bottom-20 lg:bottom-6" : "bottom-6"
+        }`}
       role="status"
       aria-live="polite"
     >
@@ -578,13 +580,12 @@ export function MemberStandaloneShell() {
         <div
           key={t.id}
           onClick={() => dismissToast(t.id)}
-          className={`animate-toast-in relative overflow-hidden flex items-center justify-between gap-2.5 cursor-pointer rounded-xl border px-4 py-3 text-sm font-medium shadow-xl backdrop-blur-md transition-all hover:scale-[1.01] ${
-            t.variant === "success"
+          className={`animate-toast-in relative overflow-hidden flex items-center justify-between gap-2.5 cursor-pointer rounded-xl border px-4 py-3 text-sm font-medium shadow-xl backdrop-blur-md transition-all hover:scale-[1.01] ${t.variant === "success"
               ? "border-emerald-400/30 bg-emerald-600/95 text-white"
               : t.variant === "error"
-              ? "border-rose-400/30 bg-rose-600/95 text-white"
-              : "border-slate-700/80 bg-slate-900/95 text-white"
-          }`}
+                ? "border-rose-400/30 bg-rose-600/95 text-white"
+                : "border-slate-700/80 bg-slate-900/95 text-white"
+            }`}
         >
           <span className="flex items-center gap-2.5 min-w-0">
             {t.variant === "success" ? (
@@ -667,11 +668,10 @@ export function MemberStandaloneShell() {
                 type="button"
                 onClick={() => setActiveTab("my_portal")}
                 aria-current={activeTab === "my_portal" ? "page" : undefined}
-                className={`group relative flex w-full items-center justify-between rounded-xl px-3.5 py-2.5 text-sm font-medium transition-all duration-150 cursor-pointer ${
-                  activeTab === "my_portal"
+                className={`group relative flex w-full items-center justify-between rounded-xl px-3.5 py-2.5 text-sm font-medium transition-all duration-150 cursor-pointer ${activeTab === "my_portal"
                     ? "bg-primary/10 text-primary shadow-[inset_0_0_0_1px_rgba(15,118,110,0.14)]"
                     : "text-muted-foreground hover:bg-accent/80 hover:text-foreground"
-                }`}
+                  }`}
               >
                 {activeTab === "my_portal" && (
                   <span
@@ -681,11 +681,10 @@ export function MemberStandaloneShell() {
                 )}
                 <span className="flex items-center gap-3">
                   <UserCheck
-                    className={`h-4 w-4 transition-transform duration-150 ${
-                      activeTab === "my_portal"
+                    className={`h-4 w-4 transition-transform duration-150 ${activeTab === "my_portal"
                         ? "scale-105 text-primary"
                         : "group-hover:scale-105"
-                    }`}
+                      }`}
                   />
                   My Portal
                 </span>
@@ -707,11 +706,10 @@ export function MemberStandaloneShell() {
                     type="button"
                     onClick={() => setActiveTab(item.id)}
                     aria-current={active ? "page" : undefined}
-                    className={`group relative flex w-full items-center justify-between rounded-xl px-3.5 py-2.5 text-sm font-medium transition-all duration-150 cursor-pointer ${
-                      active
+                    className={`group relative flex w-full items-center justify-between rounded-xl px-3.5 py-2.5 text-sm font-medium transition-all duration-150 cursor-pointer ${active
                         ? "bg-primary/10 text-primary shadow-[inset_0_0_0_1px_rgba(15,118,110,0.14)]"
                         : "text-muted-foreground hover:bg-accent/80 hover:text-foreground"
-                    }`}
+                      }`}
                   >
                     {active && (
                       <span
@@ -721,11 +719,10 @@ export function MemberStandaloneShell() {
                     )}
                     <span className="flex items-center gap-3">
                       <Icon
-                        className={`h-4 w-4 transition-transform duration-150 ${
-                          active
+                        className={`h-4 w-4 transition-transform duration-150 ${active
                             ? "scale-105 text-primary"
                             : "group-hover:scale-105"
-                        }`}
+                          }`}
                       />
                       {item.label}
                     </span>
@@ -768,19 +765,18 @@ export function MemberStandaloneShell() {
                         <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
                       )}
                       <span
-                        className={`relative inline-flex h-2 w-2 rounded-full ${
-                          dataSource === "sheets"
+                        className={`relative inline-flex h-2 w-2 rounded-full ${dataSource === "sheets"
                             ? "bg-emerald-500"
                             : "bg-amber-400"
-                        }`}
+                          }`}
                       />
                     </span>
                     <span className="text-foreground/85">
                       {syncing
                         ? "Syncing..."
                         : dataSource === "sheets"
-                        ? "Live: Sheets"
-                        : "Sheets Cached"}
+                          ? "Live: Sheets"
+                          : "Sheets Cached"}
                     </span>
                   </>
                 ) : (
@@ -883,11 +879,10 @@ export function MemberStandaloneShell() {
                     <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
                   )}
                   <span
-                    className={`relative inline-flex h-2 w-2 rounded-full ${
-                      dataSource === "sheets"
+                    className={`relative inline-flex h-2 w-2 rounded-full ${dataSource === "sheets"
                         ? "bg-emerald-500"
                         : "bg-amber-400"
-                    }`}
+                      }`}
                   />
                 </span>
                 <RefreshCw
@@ -897,8 +892,8 @@ export function MemberStandaloneShell() {
                   {syncing
                     ? "Syncing"
                     : dataSource === "sheets"
-                    ? "Live"
-                    : "Refresh"}
+                      ? "Live"
+                      : "Refresh"}
                 </span>
               </Button>
             ) : (
@@ -932,7 +927,6 @@ export function MemberStandaloneShell() {
                 memberOnly
                 historyTab={historyTab}
                 onHistoryTabChange={setHistoryTab}
-                historyScrollSignal={historyScrollSignal}
               />
             )}
             {activeTab === "dashboard" && (
@@ -986,12 +980,8 @@ export function MemberStandaloneShell() {
               <div className="truncate font-display text-sm font-bold leading-tight">
                 {data.settings.coopName}
               </div>
-              <div className="truncate text-[11px] text-muted-foreground tabular-nums">
-                Member Portal • 1 Share ={" "}
-                {formatCurrency(
-                  data.settings.shareValue,
-                  data.settings.currencySymbol
-                )}
+              <div className="truncate text-[11px] text-muted-foreground">
+                Member Portal
               </div>
             </div>
           </div>
@@ -1027,11 +1017,10 @@ export function MemberStandaloneShell() {
                     <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
                   )}
                   <span
-                    className={`relative inline-flex h-2 w-2 rounded-full ${
-                      dataSource === "sheets"
+                    className={`relative inline-flex h-2 w-2 rounded-full ${dataSource === "sheets"
                         ? "bg-emerald-500"
                         : "bg-amber-400"
-                    }`}
+                      }`}
                   />
                 </span>
                 <RefreshCw
@@ -1041,8 +1030,8 @@ export function MemberStandaloneShell() {
                   {syncing
                     ? "Syncing"
                     : dataSource === "sheets"
-                    ? "Live"
-                    : "Refresh"}
+                      ? "Live"
+                      : "Refresh"}
                 </span>
               </Button>
             ) : (
@@ -1060,17 +1049,18 @@ export function MemberStandaloneShell() {
           key={selectedMemberId || "login"}
           className="mx-auto max-w-5xl px-3.5 py-6 sm:px-6 sm:py-8 space-y-5 animate-page-enter"
         >
-          <InstallAppControl
-            variant="banner"
-            appName={data.settings.coopName}
-          />
+          <div className={historyTab === "dashboard" ? "" : "hidden lg:block"}>
+            <InstallAppControl
+              variant="banner"
+              appName={data.settings.coopName}
+            />
+          </div>
           <MemberPortalView
             selectedMemberId={selectedMemberId}
             onSelectMember={setSelectedMemberId}
             memberOnly
             historyTab={historyTab}
             onHistoryTabChange={setHistoryTab}
-            historyScrollSignal={historyScrollSignal}
           />
         </div>
       </main>

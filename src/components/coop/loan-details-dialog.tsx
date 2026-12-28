@@ -124,12 +124,7 @@ export function LoanDetailsDialog({
       };
     }
 
-    const ledger = buildMemberLedger(
-      memberShares,
-      memberLoans,
-      settings,
-      summary?.member.loanDueLabel
-    );
+    const ledger = buildMemberLedger(memberShares, memberLoans, settings);
 
     const startIdx = ledger.loanRows.findIndex((r) => r.id === loan.id);
     if (startIdx === -1) {
@@ -227,7 +222,6 @@ export function LoanDetailsDialog({
     memberShares,
     memberLoans,
     settings,
-    summary?.member.loanDueLabel,
     interestRatePct,
     adminFeeRatePct,
   ]);
@@ -255,11 +249,6 @@ export function LoanDetailsDialog({
                   <span className="font-display font-bold text-base text-foreground truncate">
                     {memberName}
                   </span>
-                  {summary?.member.memberCode && (
-                    <Badge variant="secondary" className="font-mono text-[11px]">
-                      {summary.member.memberCode}
-                    </Badge>
-                  )}
                 </div>
                 <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
                   <span className="inline-flex items-center gap-1">

@@ -71,7 +71,7 @@ export const RELEASE_UPDATES: ReleaseUpdateEntry[] = [
             kind: "new",
             title: "Always-Visible Mobile Bottom Tabs",
             description:
-              "Switch between Shares, Loans, Repayments, and Pending right from the bottom of your screen.",
+              "Switch between Dashboard, Shares, Loans, and Repayments right from the bottom of your screen.",
           },
           {
             kind: "new",
@@ -89,9 +89,9 @@ export const RELEASE_UPDATES: ReleaseUpdateEntry[] = [
       },
       {
         id: "whats-new-2026-12-1-tabs",
-        title: "Quick Filter Tabs",
+        title: "Dedicated Section Tabs",
         description:
-          "Tap Shares, Loans, Repayments, or Pending to instantly filter your Cash In / Out History.",
+          "Use Dashboard for your profile, balances, and pending requests — or tap Shares, Loans, and Repayments for each dedicated list.",
         target: '[data-tour="desktop-history-tabs"]',
         mobileTarget: '[data-tour="mobile-bottom-tabs"]',
         badge: { kind: "updated", label: "Updated" },
@@ -221,34 +221,26 @@ export function buildMemberOnboardingSteps(options: {
       ],
     },
     {
-      id: "send-request",
-      title: "Send a Request",
-      description:
-        "Tap Send Request to submit a new Share Deposit, Loan Request, or Loan Repayment Proof — complete with an attached receipt image.",
-      target: '[data-tour="send-request-btn"]',
-      tip: "New requests appear under Pending until an officer confirms them.",
-    },
-    {
       id: "kpi-cards",
       title: "Your Account Summary",
       description:
-        "These cards show your confirmed Share Capital, Active Loan Balance (with due date), and your Remaining Loanable Limit.",
+        "On Dashboard, these cards show your confirmed Share Capital, Active Loan Balance (with due date), and your Remaining Loanable Limit.",
       target: '[data-tour="kpi-cards"]',
     },
     {
       id: "history-tabs",
-      title: "Filter Your Transactions",
+      title: "Switch Between Sections",
       description:
-        "Switch between Shares, Loans, Repayments, and Pending anytime to quickly find specific records and see pending counts.",
+        "Use Dashboard for your profile, balances, and pending items — or switch to Shares, Loans, and Repayments to view each list and submit new requests.",
       target: '[data-tour="desktop-history-tabs"]',
       mobileTarget: '[data-tour="mobile-bottom-tabs"]',
       tip: "On mobile, these tabs stay pinned at the bottom of your screen for 1-tap switching.",
     },
     {
       id: "history-list",
-      title: "Cash In / Out History & Receipts",
+      title: "Pending Requests & Receipts",
       description:
-        "Inspect every deposit, loan, and repayment with its confirmation status, date, remarks, and attached receipt photo.",
+        "Track pending approvals here on Dashboard, and tap Receipt on any record to view the uploaded proof image.",
       target: '[data-tour="history-section"]',
     },
   ];

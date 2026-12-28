@@ -13,7 +13,6 @@ import { MemberAvatar } from "@/components/ui/avatar";
 export interface ApprovingLoanTarget {
   loan: LoanTransaction;
   memberName: string;
-  memberCode?: string;
 }
 
 interface ApproveLoanDialogProps {
@@ -65,7 +64,7 @@ export function ApproveLoanDialog({
         if (!open) onClose();
       }}
       title="Approve Loan & Set Due Date"
-      description="This due date will be saved to this approved loan and updated on the member's profile."
+      description="This due date will be saved to this approved loan record."
       className="sm:max-w-md"
     >
       {target && (
@@ -78,11 +77,6 @@ export function ApproveLoanDialog({
                   <div className="truncate text-sm font-semibold">
                     {target.memberName}
                   </div>
-                  {target.memberCode && (
-                    <div className="text-xs font-mono text-muted-foreground">
-                      {target.memberCode}
-                    </div>
-                  )}
                 </div>
               </div>
               <div className="text-right shrink-0">

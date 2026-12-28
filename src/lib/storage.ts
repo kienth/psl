@@ -94,13 +94,11 @@ export async function pullFromAppsScript(url: string): Promise<CoopData> {
   const members = Array.isArray(json.members)
     ? json.members.map((m: Record<string, unknown>) => ({
         id: String(m.id ?? ""),
-        memberCode: String(m.memberCode ?? ""),
         name: String(m.name ?? ""),
         email: String(m.email ?? ""),
         phone: String(m.phone ?? ""),
         joinedDate: toYmd(m.joinedDate),
         status: m.status === "inactive" ? ("inactive" as const) : ("active" as const),
-        loanDueLabel: m.loanDueLabel ? String(m.loanDueLabel) : undefined,
         isAdmin:
           m.isAdmin === true ||
           String(m.isAdmin || "").trim().toLowerCase() === "true",
@@ -260,7 +258,7 @@ export async function compressImageFile(
 export async function uploadAttachmentToDrive(
   appsScriptUrl: string,
   file: File,
-  memberCode: string
+  memberName: string
 ): Promise<{ url: string; fileName: string; storage: "gdrive" | "local" }> {
   const compressed = await compressImageFile(file);
   const cleanUrl = appsScriptUrl.trim();
@@ -284,7 +282,7 @@ export async function uploadAttachmentToDrive(
       fileName: compressed.fileName,
       mimeType: compressed.mimeType,
       base64Data: compressed.base64Data,
-      memberCode,
+      memberName,
     }),
   });
 

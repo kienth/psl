@@ -14,6 +14,8 @@ interface DialogProps {
   className?: string;
 }
 
+const EXIT_DURATION_MS = 200;
+
 export function Dialog({
   open,
   onOpenChange,
@@ -23,12 +25,58 @@ export function Dialog({
   className,
 }: DialogProps) {
   const [mounted, setMounted] = React.useState(false);
+  const [rendered, setRendered] = React.useState(open);
+  const [closing, setClosing] = React.useState(false);
+  const [dragOffsetY, setDragOffsetY] = React.useState(0);
+  const [isDragging, setIsDragging] = React.useState(false);
+
+  const dragStartYRef = React.useRef<number | null>(null);
+  const panelRef = React.useRef<HTMLDivElement | null>(null);
+
+  // Preserve last open content during the closing animation so nullable-target modals
+  // (e.g. `{target && <form>...</form>}`) stay intact while sliding/fading out.
+  const snapshotRef = React.useRef({ title, description, children });
+  if (open) {
+    snapshotRef.current = { title, description, children };
+  }
+
   React.useEffect(() => setMounted(true), []);
 
   React.useEffect(() => {
-    if (!open) return;
+    if (open) {
+      setRendered(true);
+      setClosing(false);
+      setDragOffsetY(0);
+      setIsDragging(false);
+      return;
+    }
+
+    if (!rendered) return;
+
+    const reducedMotion =
+      typeof window !== "undefined" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+    if (reducedMotion) {
+      setRendered(false);
+      setClosing(false);
+      return;
+    }
+
+    setClosing(true);
+    const timer = window.setTimeout(() => {
+      setRendered(false);
+      setClosing(false);
+      setDragOffsetY(0);
+    }, EXIT_DURATION_MS);
+
+    return () => window.clearTimeout(timer);
+  }, [open, rendered]);
+
+  React.useEffect(() => {
+    if (!rendered) return;
     const handleKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onOpenChange(false);
+      if (e.key === "Escape" && open) onOpenChange(false);
     };
     document.addEventListener("keydown", handleKey);
     document.body.style.overflow = "hidden";
@@ -36,50 +84,118 @@ export function Dialog({
       document.removeEventListener("keydown", handleKey);
       document.body.style.overflow = "";
     };
-  }, [open, onOpenChange]);
+  }, [rendered, open, onOpenChange]);
 
-  if (!open || !mounted) return null;
+  // Mobile sheet swipe-down-to-dismiss on the drag handle / header area
+  const handleTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
+    if (typeof window !== "undefined" && window.innerWidth >= 640) return;
+    const target = e.target as HTMLElement | null;
+    if (target?.closest("button, a, input, textarea, select")) return;
+    if ((panelRef.current?.scrollTop ?? 0) > 2) return;
+    dragStartYRef.current = e.touches[0]?.clientY ?? null;
+  };
+
+  const handleTouchMove = (e: React.TouchEvent<HTMLDivElement>) => {
+    if (dragStartYRef.current === null) return;
+    const deltaY = (e.touches[0]?.clientY ?? 0) - dragStartYRef.current;
+    if (deltaY > 6) {
+      setIsDragging(true);
+      setDragOffsetY(Math.min(deltaY, 320));
+    } else if (isDragging) {
+      setDragOffsetY(0);
+    }
+  };
+
+  const handleTouchEnd = () => {
+    if (dragStartYRef.current === null) return;
+    dragStartYRef.current = null;
+    if (dragOffsetY > 85) {
+      setIsDragging(false);
+      setDragOffsetY(0);
+      onOpenChange(false);
+    } else {
+      setIsDragging(false);
+      setDragOffsetY(0);
+    }
+  };
+
+  if (!rendered || !mounted) return null;
+
+  const activeTitle = open ? title : snapshotRef.current.title;
+  const activeDescription = open
+    ? description
+    : snapshotRef.current.description;
+  const activeChildren = open ? children : snapshotRef.current.children;
 
   return createPortal(
     <div
-      className="fixed inset-0 z-50 flex items-end justify-center sm:items-center p-0 sm:p-4"
+      className={cn(
+        "fixed inset-0 z-50 flex items-end justify-center sm:items-center p-0 sm:p-4",
+        closing && "pointer-events-none"
+      )}
       role="dialog"
       aria-modal="true"
     >
       <div
-        className="fixed inset-0 bg-slate-950/50 backdrop-blur-[4px] animate-overlay-in"
-        onClick={() => onOpenChange(false)}
+        className={cn(
+          "fixed inset-0 bg-slate-950/50 backdrop-blur-[4px]",
+          closing ? "animate-overlay-out" : "animate-overlay-in"
+        )}
+        onClick={() => {
+          if (!closing) onOpenChange(false);
+        }}
       />
       <div
+        ref={panelRef}
+        style={
+          dragOffsetY > 0
+            ? {
+                transform: `translateY(${dragOffsetY}px)`,
+                transition: isDragging
+                  ? "none"
+                  : "transform 200ms cubic-bezier(0.16, 1, 0.3, 1)",
+              }
+            : undefined
+        }
         className={cn(
-          "relative z-10 w-full max-h-[92vh] overflow-y-auto overscroll-contain rounded-t-2xl sm:rounded-2xl border border-border/90 bg-card p-5 pb-6 sm:p-6 pb-safe shadow-2xl sm:max-w-lg animate-dialog-in",
+          "relative z-10 w-full max-h-[92vh] overflow-y-auto overscroll-contain rounded-t-2xl sm:rounded-2xl border border-border/90 bg-card p-5 pb-[calc(1.75rem+env(safe-area-inset-bottom))] sm:p-6 sm:pb-7 shadow-2xl sm:max-w-lg will-change-transform",
+          closing ? "animate-dialog-out" : "animate-dialog-in",
           className
         )}
       >
-        {/* Mobile sheet drag indicator */}
+        {/* Mobile sheet drag handle + swipe-down header */}
         <div
-          className="mx-auto mb-3.5 h-1.5 w-10 rounded-full bg-slate-300/80 sm:hidden"
-          aria-hidden="true"
-        />
-        <div className="flex items-start justify-between gap-4 mb-4">
-          <div className="min-w-0">
-            <h2 className="text-lg font-bold leading-tight tracking-tight text-foreground">
-              {title}
-            </h2>
-            {description && (
-              <p className="mt-1 text-sm text-muted-foreground">{description}</p>
-            )}
+          onTouchStart={handleTouchStart}
+          onTouchMove={handleTouchMove}
+          onTouchEnd={handleTouchEnd}
+          className="touch-none sm:touch-auto"
+        >
+          <div
+            className="mx-auto mb-3.5 h-1.5 w-10 rounded-full bg-slate-300/80 sm:hidden"
+            aria-hidden="true"
+          />
+          <div className="flex items-start justify-between gap-4 mb-4">
+            <div className="min-w-0">
+              <h2 className="text-lg font-bold leading-tight tracking-tight text-foreground">
+                {activeTitle}
+              </h2>
+              {activeDescription && (
+                <p className="mt-1 text-sm text-muted-foreground">
+                  {activeDescription}
+                </p>
+              )}
+            </div>
+            <button
+              type="button"
+              onClick={() => onOpenChange(false)}
+              className="shrink-0 rounded-lg p-1.5 text-muted-foreground hover:bg-accent hover:text-foreground transition-colors cursor-pointer active:scale-95"
+              aria-label="Close dialog"
+            >
+              <X className="h-4 w-4" />
+            </button>
           </div>
-          <button
-            type="button"
-            onClick={() => onOpenChange(false)}
-            className="shrink-0 rounded-lg p-1.5 text-muted-foreground hover:bg-accent hover:text-foreground transition-colors cursor-pointer active:scale-95"
-            aria-label="Close dialog"
-          >
-            <X className="h-4 w-4" />
-          </button>
         </div>
-        {children}
+        {activeChildren}
       </div>
     </div>,
     document.body

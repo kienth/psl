@@ -46,7 +46,9 @@ export function MembersView() {
   const sym = data.settings.currencySymbol;
 
   const [search, setSearch] = useState("");
-  const [statusFilter, setStatusFilter] = useState<"all" | MemberStatus>("all");
+  const [statusFilter, setStatusFilter] = useState<
+    "all" | MemberStatus | "missing_email"
+  >("all");
 
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editing, setEditing] = useState<Member | null>(null);
@@ -55,12 +57,10 @@ export function MembersView() {
   const [focusEmailOnOpen, setFocusEmailOnOpen] = useState(false);
   const emailInputRef = React.useRef<HTMLInputElement | null>(null);
 
-  const [memberCode, setMemberCode] = useState("");
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
   const [sharesCount, setSharesCount] = useState("0");
-  const [loanDueDate, setLoanDueDate] = useState("");
   const [joinedDate, setJoinedDate] = useState(todayISO());
   const [status, setStatus] = useState<MemberStatus>("active");
   const [isAdmin, setIsAdmin] = useState(false);
@@ -76,7 +76,7 @@ export function MembersView() {
       .filter(
         (l) =>
           l.type === "loan" &&
-          (l.status === "approved" || l.status === "paid") &&
+          l.status === "approved" &&
           Boolean(l.dueDate?.trim())
       )
       .sort((a, b) => b.date.localeCompare(a.date));
@@ -98,6 +98,14 @@ export function MembersView() {
     }
   }, [dialogOpen, focusEmailOnOpen]);
 
+  const activeCount = useMemo(
+    () => data.members.filter((m) => m.status === "active").length,
+    [data.members]
+  );
+  const adminCount = useMemo(
+    () => data.members.filter((m) => m.status === "active" && m.isAdmin).length,
+    [data.members]
+  );
   const missingEmailCount = useMemo(
     () =>
       data.members.filter(
@@ -109,32 +117,31 @@ export function MembersView() {
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     return memberSummaries.filter((s) => {
-      if (statusFilter !== "all" && s.member.status !== statusFilter) {
+      if (statusFilter === "missing_email") {
+        if (s.member.status !== "active" || s.member.email?.trim()) {
+          return false;
+        }
+      } else if (
+        statusFilter !== "all" &&
+        s.member.status !== statusFilter
+      ) {
         return false;
       }
       if (!q) return true;
       return (
         s.member.name.toLowerCase().includes(q) ||
-        s.member.memberCode.toLowerCase().includes(q) ||
         s.member.email.toLowerCase().includes(q) ||
         s.member.phone.toLowerCase().includes(q)
       );
     });
   }, [memberSummaries, search, statusFilter]);
 
-  const nextCode = () => {
-    const count = data.members.length + 1;
-    return `MEM-${String(count).padStart(3, "0")}`;
-  };
-
   const openCreate = () => {
     setEditing(null);
-    setMemberCode(nextCode());
     setName("");
     setEmail("");
     setPhone("");
     setSharesCount("0");
-    setLoanDueDate("");
     setJoinedDate(todayISO());
     setStatus("active");
     setIsAdmin(false);
@@ -146,14 +153,10 @@ export function MembersView() {
   const openEdit = (m: Member, focusEmail = false) => {
     const existingSummary = summaryByMemberId.get(m.id);
     setEditing(m);
-    setMemberCode(m.memberCode);
     setName(m.name);
     setEmail(m.email);
     setPhone(m.phone);
     setSharesCount(String(existingSummary?.totalShares ?? 0));
-    const currentDue =
-      m.loanDueLabel?.trim() || latestLoanDueByMemberId.get(m.id) || "";
-    setLoanDueDate(/^\d{4}-\d{2}-\d{2}$/.test(currentDue) ? currentDue : "");
     setJoinedDate(m.joinedDate);
     setStatus(m.status);
     setIsAdmin(Boolean(m.isAdmin));
@@ -193,7 +196,7 @@ export function MembersView() {
     );
     if (duplicate) {
       setFormError(
-        `This email is already assigned to ${duplicate.name} (${duplicate.memberCode}). Each member must have their own unique login email.`
+        `This email is already assigned to ${duplicate.name}. Each member must have their own unique login email.`
       );
       return;
     }
@@ -221,13 +224,11 @@ export function MembersView() {
       updateMember(
         {
           ...editing,
-          memberCode: memberCode.trim() || editing.memberCode,
           name: trimmedName,
           email: normalizedEmail,
           phone: phone.trim(),
           joinedDate,
           status,
-          loanDueLabel: loanDueDate.trim() || editing.loanDueLabel,
           isAdmin,
         },
         shareDelta
@@ -235,13 +236,11 @@ export function MembersView() {
     } else {
       addMember(
         {
-          memberCode: memberCode.trim() || nextCode(),
           name: trimmedName,
           email: normalizedEmail,
           phone: phone.trim(),
           joinedDate,
           status,
-          loanDueLabel: loanDueDate.trim() || undefined,
           isAdmin,
         },
         parsedSharesInput
@@ -253,7 +252,7 @@ export function MembersView() {
   const handleDelete = (m: Member) => {
     if (
       window.confirm(
-        `Delete ${m.name} (${m.memberCode}) and all their share and loan transactions?`
+        `Delete ${m.name} and all their share and loan transactions?`
       )
     ) {
       deleteMember(m.id);
@@ -265,9 +264,11 @@ export function MembersView() {
       {/* Header */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight">Members</h1>
+          <h1 className="font-display text-2xl font-bold tracking-tight">
+            Members
+          </h1>
           <p className="text-sm text-muted-foreground">
-            Manage cooperative members, view share totals, and track loan limits.
+            Manage directory, share totals, and loan limits.
           </p>
         </div>
         <Button onClick={openCreate} className="w-full sm:w-auto">
@@ -275,46 +276,118 @@ export function MembersView() {
         </Button>
       </div>
 
-      {/* Missing Login Email Callout */}
-      {missingEmailCount > 0 && (
-        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between rounded-xl border border-amber-200/90 bg-amber-50/70 px-4 py-3 text-xs text-amber-900 animate-card-enter">
-          <div className="flex items-start sm:items-center gap-2.5">
-            <MailPlus className="h-4 w-4 shrink-0 text-amber-700 mt-0.5 sm:mt-0" />
-            <span>
-              <strong>
-                {missingEmailCount} active member
-                {missingEmailCount === 1 ? "" : "s"}
-              </strong>{" "}
-              {missingEmailCount === 1 ? "does" : "do"} not have a login email
-              assigned yet. Assign each member&apos;s email so they can sign in
-              to the Member Portal.
+      {/* Compact Directory Summary Strip */}
+      <div className="grid grid-cols-3 gap-2.5 sm:gap-4 tabular-nums">
+        <div className="relative overflow-hidden rounded-2xl border border-border/80 bg-card p-3.5 sm:p-4 shadow-xs animate-card-enter">
+          <div className="text-[10px] sm:text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+            Active
+          </div>
+          <div className="mt-1 font-display text-lg sm:text-2xl font-bold text-foreground">
+            {activeCount}
+            <span className="ml-1 text-xs font-medium text-muted-foreground">
+              / {data.members.length}
             </span>
           </div>
         </div>
-      )}
+        <div
+          className="relative overflow-hidden rounded-2xl border border-border/80 bg-card p-3.5 sm:p-4 shadow-xs animate-card-enter"
+          style={{ animationDelay: "50ms" }}
+        >
+          <div className="text-[10px] sm:text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+            Admins
+          </div>
+          <div className="mt-1 font-display text-lg sm:text-2xl font-bold text-primary">
+            {adminCount}
+          </div>
+        </div>
+        <button
+          type="button"
+          onClick={() =>
+            setStatusFilter(
+              missingEmailCount > 0 && statusFilter !== "missing_email"
+                ? "missing_email"
+                : "all"
+            )
+          }
+          style={{ animationDelay: "100ms" }}
+          className={`relative overflow-hidden rounded-2xl border p-3.5 sm:p-4 text-left shadow-xs transition-all cursor-pointer animate-card-enter ${
+            missingEmailCount > 0
+              ? statusFilter === "missing_email"
+                ? "border-amber-400 bg-amber-50/90 ring-2 ring-amber-200"
+                : "border-amber-200 bg-amber-50/50 hover:border-amber-300"
+              : "border-border/80 bg-card"
+          }`}
+        >
+          <div className="text-[10px] sm:text-[11px] font-semibold uppercase tracking-wider text-muted-foreground truncate">
+            No Email
+          </div>
+          <div
+            className={`mt-1 font-display text-lg sm:text-2xl font-bold ${
+              missingEmailCount > 0 ? "text-amber-700" : "text-emerald-700"
+            }`}
+          >
+            {missingEmailCount}
+          </div>
+        </button>
+      </div>
 
       {/* Filters */}
-      <div className="flex flex-col gap-3 sm:flex-row">
-        <div className="relative flex-1">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex flex-wrap gap-1.5 rounded-xl border bg-card p-1 text-xs">
+          {(
+            [
+              { id: "all" as const, label: "All", count: data.members.length },
+              { id: "active" as const, label: "Active", count: activeCount },
+              {
+                id: "inactive" as const,
+                label: "Inactive",
+                count: data.members.length - activeCount,
+              },
+              ...(missingEmailCount > 0
+                ? [
+                    {
+                      id: "missing_email" as const,
+                      label: "No Email",
+                      count: missingEmailCount,
+                    },
+                  ]
+                : []),
+            ] as const
+          ).map((pill) => (
+            <button
+              key={pill.id}
+              type="button"
+              onClick={() => setStatusFilter(pill.id)}
+              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 font-medium transition-colors cursor-pointer ${
+                statusFilter === pill.id
+                  ? "bg-primary text-primary-foreground shadow-xs"
+                  : "text-muted-foreground hover:bg-accent hover:text-foreground"
+              }`}
+            >
+              <span>{pill.label}</span>
+              <span
+                className={`rounded-full px-1.5 py-0.2 text-[10px] font-semibold tabular-nums ${
+                  statusFilter === pill.id
+                    ? "bg-white/20 text-white"
+                    : pill.id === "missing_email"
+                    ? "bg-amber-100 text-amber-800"
+                    : "bg-muted text-muted-foreground"
+                }`}
+              >
+                {pill.count}
+              </span>
+            </button>
+          ))}
+        </div>
+
+        <div className="relative w-full sm:w-64">
           <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
           <Input
-            placeholder="Search by name, code, email, or phone..."
+            placeholder="Search name, email, phone..."
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             className="pl-9"
           />
-        </div>
-        <div className="w-full sm:w-44">
-          <Select
-            value={statusFilter}
-            onChange={(e) =>
-              setStatusFilter(e.target.value as "all" | MemberStatus)
-            }
-          >
-            <option value="all">All Statuses</option>
-            <option value="active">Active</option>
-            <option value="inactive">Inactive</option>
-          </Select>
         </div>
       </div>
 
@@ -367,8 +440,9 @@ export function MembersView() {
                   <TableBody>
                     {filtered.map((s) => {
                       const due =
-                        s.member.loanDueLabel?.trim() ||
-                        latestLoanDueByMemberId.get(s.member.id);
+                        s.activeLoanBalance > 0
+                          ? latestLoanDueByMemberId.get(s.member.id)
+                          : undefined;
                       return (
                         <TableRow key={s.member.id}>
                           <TableCell className="max-w-[260px]">
@@ -393,10 +467,6 @@ export function MembersView() {
                                   )}
                                 </div>
                                 <div className="mt-0.5 flex items-center gap-1.5 text-xs text-muted-foreground whitespace-nowrap">
-                                  <span className="font-mono">
-                                    {s.member.memberCode}
-                                  </span>
-                                  <span>•</span>
                                   <span
                                     className={`inline-flex items-center gap-1 font-medium ${
                                       s.member.status === "active"
@@ -537,12 +607,17 @@ export function MembersView() {
               <div className="grid grid-cols-1 gap-3 p-3 sm:p-0 md:grid-cols-2 xl:hidden">
                 {filtered.map((s) => {
                   const due =
-                    s.member.loanDueLabel?.trim() ||
-                    latestLoanDueByMemberId.get(s.member.id);
+                    s.activeLoanBalance > 0
+                      ? latestLoanDueByMemberId.get(s.member.id)
+                      : undefined;
                   return (
                     <div
                       key={s.member.id}
-                      className="rounded-xl border border-border/80 bg-background/40 p-3.5 sm:p-4 space-y-3 transition-colors hover:bg-card hover:border-border"
+                      className={`rounded-xl border border-border/80 border-l-[3px] bg-card/80 p-3.5 sm:p-4 space-y-3 shadow-[0_1px_2px_rgba(15,23,42,0.03)] transition-colors hover:bg-card hover:border-border ${
+                        s.member.status === "active"
+                          ? "border-l-emerald-500"
+                          : "border-l-slate-300"
+                      }`}
                     >
                       <div className="flex items-start justify-between gap-2">
                         <div className="flex items-center gap-2.5 min-w-0 flex-1">
@@ -575,10 +650,7 @@ export function MembersView() {
                               )}
                             </div>
                             <div className="text-xs text-muted-foreground mt-0.5 truncate">
-                              <span className="font-mono">
-                                {s.member.memberCode}
-                              </span>{" "}
-                              • Joined {formatDate(s.member.joinedDate)}
+                              Joined {formatDate(s.member.joinedDate)}
                             </div>
                           </div>
                         </div>
@@ -715,14 +787,14 @@ export function MembersView() {
             </div>
           )}
 
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <div className="space-y-1.5">
-              <Label htmlFor="mem-code">Member Code</Label>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+            <div className="space-y-1.5 sm:col-span-2">
+              <Label htmlFor="mem-name">Full Name</Label>
               <Input
-                id="mem-code"
-                value={memberCode}
-                onChange={(e) => setMemberCode(e.target.value)}
-                placeholder="MEM-001"
+                id="mem-name"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                placeholder="e.g., Santos, Maria C."
                 required
               />
             </div>
@@ -737,17 +809,6 @@ export function MembersView() {
                 <option value="inactive">Inactive</option>
               </Select>
             </div>
-          </div>
-
-          <div className="space-y-1.5">
-            <Label htmlFor="mem-name">Full Name</Label>
-            <Input
-              id="mem-name"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder="e.g., Maria Santos"
-              required
-            />
           </div>
 
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -815,27 +876,6 @@ export function MembersView() {
                 required
               />
             </div>
-          </div>
-
-          <div className="space-y-1.5">
-            <Label htmlFor="mem-due">Loan Due Date (Optional)</Label>
-            <div className="relative">
-              <Calendar className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-              <Input
-                id="mem-due"
-                type="date"
-                value={loanDueDate}
-                onChange={(e) => setLoanDueDate(e.target.value)}
-                className="pl-9"
-              />
-            </div>
-            <p className="text-[11px] text-muted-foreground">
-              Automatically updated whenever a loan is approved for this member.
-              {editing?.loanDueLabel &&
-                !/^\d{4}-\d{2}-\d{2}$/.test(editing.loanDueLabel) && (
-                  <> Current schedule: {editing.loanDueLabel}</>
-                )}
-            </p>
           </div>
 
           <label

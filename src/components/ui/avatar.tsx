@@ -10,11 +10,40 @@ const PALETTES = [
   "bg-rose-100 text-rose-800 border-rose-200",
 ];
 
+function extractFirstNameParts(name: string): string[] {
+  const trimmed = name.trim();
+  if (!trimmed) return [];
+
+  // Saved structure: "Lastname, Firstname Middle Initial" or "Lastname, Firstname, Middle Initial"
+  const commaParts = trimmed
+    .split(",")
+    .map((segment) => segment.trim())
+    .filter(Boolean);
+
+  const firstNameSegment =
+    commaParts.length >= 2 ? commaParts[1] : commaParts[0] ?? "";
+
+  const words = firstNameSegment
+    .split(/\s+/)
+    .map((word) => word.replace(/^[^\p{L}\p{N}]+/u, ""))
+    .filter(Boolean);
+
+  // Strip a trailing middle initial (e.g. "B." or "P") when preceded by first name(s)
+  if (words.length > 1 && /^\p{L}\.?$/u.test(words[words.length - 1])) {
+    words.pop();
+  }
+
+  return words;
+}
+
 function getInitials(name: string): string {
-  const parts = name.trim().split(/\s+/).filter(Boolean);
+  const parts = extractFirstNameParts(name);
   if (parts.length === 0) return "?";
-  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
-  return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+  return parts
+    .slice(0, 2)
+    .map((part) => Array.from(part)[0] ?? "")
+    .join("")
+    .toUpperCase();
 }
 
 function hashIndex(seed: string): number {

@@ -5,7 +5,7 @@ import {
   Coins,
   HandCoins,
   Wallet,
-  Send,
+  Plus,
   Upload,
   Paperclip,
   LogOut,
@@ -26,7 +26,14 @@ import {
   Lock,
   KeyRound,
   RefreshCw,
+  Calendar,
+  ChevronRight,
+  Receipt,
+  Eye,
+  Search,
+  X,
 } from "lucide-react";
+import { LoanTransaction } from "@/types/coop";
 import { useCoop } from "@/context/coop-context";
 import {
   clearMemberAuth,
@@ -52,7 +59,6 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Select } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { Dialog } from "@/components/ui/dialog";
@@ -63,6 +69,7 @@ import {
   ReceiptAttachment,
   ReceiptDialog,
 } from "@/components/coop/receipt-dialog";
+import { LoanDetailsDialog } from "@/components/coop/loan-details-dialog";
 import {
   Table,
   TableBody,
@@ -73,12 +80,58 @@ import {
 } from "@/components/ui/table";
 
 export type MemberHistoryTab =
+  | "dashboard"
   | "shares"
   | "loans"
-  | "repayments"
-  | "pending";
+  | "repayments";
 
 type RequestKind = "share_in" | "loan" | "repayment";
+
+const TAB_REQUEST_CONFIG: Record<
+  Exclude<MemberHistoryTab, "dashboard">,
+  {
+    kind: RequestKind;
+    buttonLabel: string;
+  }
+> = {
+  shares: {
+    kind: "share_in",
+    buttonLabel: "Add Shares",
+  },
+  loans: {
+    kind: "loan",
+    buttonLabel: "Add Loan",
+  },
+  repayments: {
+    kind: "repayment",
+    buttonLabel: "Add Repayment",
+  },
+};
+
+const TAB_SECTION_META: Record<MemberHistoryTab, { title: string }> = {
+  dashboard: { title: "Pending" },
+  shares: { title: "Shares" },
+  loans: { title: "Loans" },
+  repayments: { title: "Repayments" },
+};
+
+const REQUEST_KIND_META: Record<
+  RequestKind,
+  { dialogTitle: string; submitLabel: string }
+> = {
+  share_in: {
+    dialogTitle: "Add Shares",
+    submitLabel: "Submit",
+  },
+  loan: {
+    dialogTitle: "Add Loan",
+    submitLabel: "Submit",
+  },
+  repayment: {
+    dialogTitle: "Add Repayment",
+    submitLabel: "Submit",
+  },
+};
 
 interface MemberPortalViewProps {
   selectedMemberId: string | null;
@@ -87,7 +140,6 @@ interface MemberPortalViewProps {
   memberOnly?: boolean;
   historyTab?: MemberHistoryTab;
   onHistoryTabChange?: (tab: MemberHistoryTab) => void;
-  historyScrollSignal?: number;
 }
 
 export function MemberPortalView({
@@ -97,7 +149,6 @@ export function MemberPortalView({
   memberOnly = false,
   historyTab: controlledHistoryTab,
   onHistoryTabChange,
-  historyScrollSignal = 0,
 }: MemberPortalViewProps) {
   const {
     data,
@@ -145,7 +196,7 @@ export function MemberPortalView({
 
   // Transaction history filter tab (controlled by shell on mobile, or local fallback)
   const [internalHistoryTab, setInternalHistoryTab] =
-    useState<MemberHistoryTab>("shares");
+    useState<MemberHistoryTab>("dashboard");
   const historyTab = controlledHistoryTab ?? internalHistoryTab;
   const setHistoryTab = (tab: MemberHistoryTab) => {
     if (onHistoryTabChange) {
@@ -154,8 +205,6 @@ export function MemberPortalView({
       setInternalHistoryTab(tab);
     }
   };
-  const historyCardRef = useRef<HTMLDivElement | null>(null);
-  const prevScrollSignalRef = useRef(historyScrollSignal);
 
   // Support email deep links like /member/?history=loans
   useEffect(() => {
@@ -164,25 +213,12 @@ export function MemberPortalView({
     }
     const params = new URLSearchParams(window.location.search);
     const h = params.get("history");
-    if (
-      h === "shares" ||
-      h === "loans" ||
-      h === "repayments" ||
-      h === "pending"
-    ) {
+    if (h === "dashboard" || h === "pending") {
+      setInternalHistoryTab("dashboard");
+    } else if (h === "shares" || h === "loans" || h === "repayments") {
       setInternalHistoryTab(h);
     }
   }, [controlledHistoryTab]);
-
-  // Smoothly scroll history card into view when a mobile bottom filter tab is tapped
-  useEffect(() => {
-    if (historyScrollSignal === prevScrollSignalRef.current) return;
-    prevScrollSignalRef.current = historyScrollSignal;
-    historyCardRef.current?.scrollIntoView({
-      behavior: "smooth",
-      block: "start",
-    });
-  }, [historyScrollSignal]);
 
   // Request modal state
   const [reqOpen, setReqOpen] = useState(false);
@@ -196,9 +232,23 @@ export function MemberPortalView({
   const [uploading, setUploading] = useState(false);
   const [reqError, setReqError] = useState("");
 
-  // Attachment preview modal
+  // Attachment & loan details modals
   const [viewingAttachment, setViewingAttachment] =
     useState<ReceiptAttachment | null>(null);
+  const [selectedLoan, setSelectedLoan] = useState<LoanTransaction | null>(
+    null
+  );
+
+  // Per-tab inline filter & search (for Shares, Loans, Repayments)
+  const [statusFilter, setStatusFilter] = useState<
+    "all" | "confirmed" | "pending" | "rejected"
+  >("all");
+  const [searchQuery, setSearchQuery] = useState("");
+
+  useEffect(() => {
+    setStatusFilter("all");
+    setSearchQuery("");
+  }, [historyTab]);
 
   const summary = useMemo(
     () => memberSummaries.find((s) => s.member.id === selectedMemberId) ?? null,
@@ -239,35 +289,72 @@ export function MemberPortalView({
     const loanItems = memberLoans
       .filter((l) => l.type !== "interest") // interest charges aren't cash movements
       .map((l) => ({
-      id: l.id,
-      flow: l.type === "repayment" ? ("in" as const) : ("out" as const),
-      txKind: l.type === "loan" ? ("loan" as const) : ("repayment" as const),
-      typeLabel: l.type === "loan" ? "Loan" : "Loan Repayment",
-      amount: l.amount,
-      status: l.status,
-      timestamp: l.date,
-      dueDate: l.type === "loan" ? l.dueDate : undefined,
-      remarks: l.purpose || "—",
-      attachmentUrl: l.attachmentUrl,
-      attachmentName: l.attachmentName,
-    }));
+        id: l.id,
+        flow: l.type === "repayment" ? ("in" as const) : ("out" as const),
+        txKind: l.type === "loan" ? ("loan" as const) : ("repayment" as const),
+        typeLabel: l.type === "loan" ? "Loan" : "Loan Repayment",
+        amount: l.amount,
+        status: l.status,
+        timestamp: l.date,
+        dueDate: l.type === "loan" ? l.dueDate : undefined,
+        remarks: l.purpose || "—",
+        attachmentUrl: l.attachmentUrl,
+        attachmentName: l.attachmentName,
+        rawLoan: l.type === "loan" ? l : undefined,
+      }));
 
     return [...shareItems, ...loanItems].sort((a, b) =>
       b.timestamp.localeCompare(a.timestamp)
     );
   }, [memberShares, memberLoans, shareValue]);
 
-  const filteredHistory = useMemo(() => {
+  const tabHistory = useMemo(() => {
     return cashHistory.filter((item) => {
       if (historyTab === "shares") {
         return item.txKind === "share_in" || item.txKind === "share_out";
       }
       if (historyTab === "loans") return item.txKind === "loan";
       if (historyTab === "repayments") return item.txKind === "repayment";
-      if (historyTab === "pending") return item.status === "pending";
+      if (historyTab === "dashboard") return item.status === "pending";
       return true;
     });
   }, [cashHistory, historyTab]);
+
+  const tabStatusCounts = useMemo(() => {
+    let confirmed = 0;
+    let pending = 0;
+    let rejected = 0;
+    tabHistory.forEach((item) => {
+      if (item.status === "pending") pending++;
+      else if (item.status === "rejected") rejected++;
+      else confirmed++;
+    });
+    return { total: tabHistory.length, confirmed, pending, rejected };
+  }, [tabHistory]);
+
+  const filteredHistory = useMemo(() => {
+    if (historyTab === "dashboard") return tabHistory;
+    const q = searchQuery.trim().toLowerCase();
+    return tabHistory.filter((item) => {
+      if (statusFilter === "pending" && item.status !== "pending") return false;
+      if (statusFilter === "rejected" && item.status !== "rejected")
+        return false;
+      if (
+        statusFilter === "confirmed" &&
+        (item.status === "pending" || item.status === "rejected")
+      ) {
+        return false;
+      }
+      if (!q) return true;
+      return (
+        item.typeLabel.toLowerCase().includes(q) ||
+        item.remarks.toLowerCase().includes(q) ||
+        formatHumanTimestamp(item.timestamp).toLowerCase().includes(q) ||
+        item.timestamp.toLowerCase().includes(q) ||
+        String(item.amount).includes(q)
+      );
+    });
+  }, [historyTab, tabHistory, statusFilter, searchQuery]);
 
   const pendingReqCount = useMemo(
     () => cashHistory.filter((r) => r.status === "pending").length,
@@ -510,7 +597,7 @@ export function MemberPortalView({
         const uploaded = await uploadAttachmentToDrive(
           data.settings.appsScriptUrl,
           file,
-          summary.member.memberCode
+          summary.member.name
         );
         attachmentUrl = uploaded.url;
         attachmentName = uploaded.fileName;
@@ -889,211 +976,349 @@ export function MemberPortalView({
     0,
     Math.min(summary.remainingLoanable, Math.max(0, stats.availableFundBalance))
   );
-  const latestApprovedLoanDue =
-    memberLoans.find(
-      (l) =>
-        l.type === "loan" &&
-        l.status === "approved" &&
-        Boolean(l.dueDate?.trim())
-    )?.dueDate || summary.member.loanDueLabel;
+  const latestApprovedLoanDue = memberLoans.find(
+    (l) =>
+      l.type === "loan" &&
+      l.status === "approved" &&
+      Boolean(l.dueDate?.trim())
+  )?.dueDate;
+
+  const isDashboardTab = historyTab === "dashboard";
+  const activeTabRequest =
+    historyTab !== "dashboard" ? TAB_REQUEST_CONFIG[historyTab] : null;
+  const activeSectionMeta = TAB_SECTION_META[historyTab];
+  const activeRequestMeta = REQUEST_KIND_META[reqKind];
 
   return (
-    <div className="space-y-6 animate-page-enter">
-      {/* Member Hero Header */}
-      <div className="relative overflow-hidden rounded-2xl border border-teal-700/15 bg-gradient-to-br from-teal-700 via-teal-700 to-emerald-800 p-5 sm:p-6 text-white shadow-sm">
-        <div
-          className="pointer-events-none absolute -right-12 -top-12 h-44 w-44 rounded-full bg-white/10 blur-2xl"
-          aria-hidden="true"
-        />
-        <div className="relative flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex items-center gap-3.5 min-w-0">
-            <MemberAvatar
-              name={summary.member.name}
-              className="h-12 w-12 text-sm border-white/30 bg-white/20 text-white"
-            />
-            <div className="min-w-0">
-              <div className="flex flex-wrap items-center gap-2">
-                <h1 className="truncate text-xl sm:text-2xl font-bold tracking-tight">
-                  {summary.member.name}
-                </h1>
-                <span className="rounded-full bg-white/15 px-2.5 py-0.5 text-xs font-medium">
-                  {summary.member.memberCode}
+    <div className="space-y-4 sm:space-y-6 animate-page-enter">
+      {/* Primary Member Card & Personal Stat Cards: always shown on desktop (lg+); Dashboard tab only on mobile */}
+      <div
+        className={
+          isDashboardTab
+            ? "space-y-3.5 sm:space-y-5"
+            : "hidden lg:block space-y-5"
+        }
+      >
+        {/* Member Hero Passbook Card */}
+        <div className="relative overflow-hidden rounded-2xl border border-teal-700/20 bg-gradient-to-br from-teal-700 via-teal-800 to-emerald-900 p-4 sm:p-6 text-white shadow-[0_12px_32px_rgba(15,118,110,0.2)]">
+          <div
+            className="pointer-events-none absolute -right-14 -top-14 h-52 w-52 rounded-full bg-emerald-300/15 blur-3xl"
+            aria-hidden="true"
+          />
+          <div
+            className="pointer-events-none absolute -bottom-16 left-1/4 h-44 w-44 rounded-full bg-teal-300/10 blur-3xl"
+            aria-hidden="true"
+          />
+
+          <div className="relative space-y-4">
+            {/* Top Meta Row: Fiscal Year Pill + Quick Actions */}
+            <div className="flex items-center justify-between gap-2">
+              <div className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/10 px-2.5 py-1 text-[11px] font-medium text-teal-50 backdrop-blur-xs tabular-nums">
+                <span className="h-1.5 w-1.5 rounded-full bg-emerald-300" />
+                <span>FY {data.settings.fiscalYear}</span>
+                <span className="opacity-50">•</span>
+                <span>
+                  1 Share = {formatCurrency(shareValue, sym)}
                 </span>
               </div>
-              <p className="text-xs sm:text-sm text-teal-100/90 mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5">
+
+              <div className="flex items-center gap-1.5 shrink-0">
+                <Button
+                  size="sm"
+                  onClick={handleCopyLink}
+                  className="h-8 px-2.5 text-xs bg-white/12 text-white border border-white/20 hover:bg-white/22 backdrop-blur-xs"
+                  title="Copy Member Portal link"
+                >
+                  <Copy className="h-3.5 w-3.5" />
+                  <span className="hidden xs:inline sm:inline">Link</span>
+                </Button>
+                <Button
+                  size="sm"
+                  onClick={handleMemberSignOut}
+                  className="h-8 px-2.5 text-xs bg-white/10 text-white border border-white/15 hover:bg-white/20 backdrop-blur-xs"
+                  title="Sign out"
+                >
+                  <LogOut className="h-3.5 w-3.5" />
+                  <span className="hidden sm:inline">Sign Out</span>
+                </Button>
+              </div>
+            </div>
+
+            {/* Member Identity */}
+            <div className="flex items-center gap-3.5 min-w-0">
+              <MemberAvatar
+                name={summary.member.name}
+                className="h-12 w-12 sm:h-14 sm:w-14 text-sm sm:text-base border-white/30 bg-white/18 text-white ring-2 ring-white/15 shadow-sm"
+              />
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <h1 className="truncate font-display text-lg sm:text-2xl font-bold tracking-tight leading-tight">
+                    {summary.member.name}
+                  </h1>
+                  {summary.member.isAdmin && (
+                    <span className="inline-flex items-center gap-1 rounded-full border border-emerald-300/30 bg-emerald-400/15 px-2 py-0.5 text-[10px] font-semibold text-emerald-100">
+                      <ShieldCheck className="h-3 w-3" /> Admin
+                    </span>
+                  )}
+                </div>
                 {summary.member.email && (
-                  <span className="inline-flex items-center gap-1 font-medium text-white/95">
-                    <Mail className="h-3.5 w-3.5" /> {summary.member.email}
-                  </span>
+                  <p className="mt-0.5 flex items-center gap-1.5 text-xs sm:text-sm text-teal-100/85 truncate">
+                    <Mail className="h-3.5 w-3.5 shrink-0 opacity-80" />
+                    <span className="truncate">{summary.member.email}</span>
+                  </p>
                 )}
-                {summary.member.email && <span className="opacity-60">•</span>}
-                <span>
-                  1 Share = {formatCurrency(shareValue, sym)} • FY{" "}
-                  {data.settings.fiscalYear}
-                </span>
-              </p>
+              </div>
             </div>
           </div>
+        </div>
 
-          <div className="flex flex-wrap gap-2 shrink-0">
-            <Button
-              size="sm"
-              onClick={handleCopyLink}
-              className="bg-white/15 text-white border border-white/25 hover:bg-white/25"
-              title="Copy Member Portal link"
-            >
-              <Copy className="h-3.5 w-3.5" /> Portal Link
-            </Button>
-            <Button
-              size="sm"
-              data-tour="send-request-btn"
-              onClick={() => openRequestModal("share_in")}
-              className="bg-white text-teal-800 hover:bg-teal-50 shadow-sm"
-            >
-              <Send className="h-3.5 w-3.5" /> Send Request
-            </Button>
-            <Button
-              size="sm"
-              onClick={handleMemberSignOut}
-              className="bg-white/10 text-white border border-white/20 hover:bg-white/20"
-              title="Sign out"
-            >
-              <LogOut className="h-3.5 w-3.5" />
-              <span className="hidden sm:inline">Sign Out</span>
-            </Button>
-          </div>
+        {/* Personal Stat Cards (2-up compact grid on mobile, 3-up on sm+) */}
+        <div
+          data-tour="kpi-cards"
+          className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4"
+        >
+          {/* Card 1: My Share Capital */}
+          <button
+            type="button"
+            onClick={() => {
+              setHistoryTab("shares");
+              window.scrollTo({ top: 0, behavior: "smooth" });
+            }}
+            className="group relative overflow-hidden rounded-2xl border border-border/80 bg-card text-left shadow-xs transition-all duration-200 hover:-translate-y-0.5 hover:border-teal-200 hover:shadow-md active:scale-[0.99] cursor-pointer animate-card-enter focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <div className="h-1 w-full bg-gradient-to-r from-teal-500 to-emerald-500" />
+            <div className="p-3.5 sm:p-5 flex flex-col justify-between h-[calc(100%-4px)] gap-2.5">
+              <div className="flex items-start justify-between gap-2">
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground leading-tight">
+                  Share Capital
+                </span>
+                <div className="flex h-8 w-8 sm:h-9 sm:w-9 shrink-0 items-center justify-center rounded-xl bg-teal-50 text-teal-700 ring-1 ring-teal-100 transition-transform duration-200 group-hover:scale-105">
+                  <Coins className="h-4 w-4 sm:h-4.5 sm:w-4.5" />
+                </div>
+              </div>
+
+              <div className="space-y-1">
+                <div className="font-display text-lg sm:text-2xl font-bold tracking-tight text-emerald-700 tabular-nums truncate">
+                  {formatCurrency(summary.shareCapital, sym)}
+                </div>
+                <div className="flex flex-wrap items-center justify-between gap-1 text-[11px] text-muted-foreground">
+                  <span className="truncate tabular-nums">
+                    {summary.totalShares} shares
+                    {summary.pendingShareCount > 0 && (
+                      <span className="ml-1 text-amber-700 font-semibold">
+                        (+{summary.pendingShareCount})
+                      </span>
+                    )}
+                  </span>
+                  <span className="inline-flex items-center text-teal-700 opacity-75 group-hover:opacity-100 transition-opacity">
+                    <ChevronRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" />
+                  </span>
+                </div>
+              </div>
+            </div>
+          </button>
+
+          {/* Card 2: My Active Loan Balance */}
+          <button
+            type="button"
+            onClick={() => {
+              setHistoryTab("loans");
+              window.scrollTo({ top: 0, behavior: "smooth" });
+            }}
+            style={{ animationDelay: "60ms" }}
+            className="group relative overflow-hidden rounded-2xl border border-border/80 bg-card text-left shadow-xs transition-all duration-200 hover:-translate-y-0.5 hover:border-amber-200 hover:shadow-md active:scale-[0.99] cursor-pointer animate-card-enter focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <div
+              className={`h-1 w-full bg-gradient-to-r ${
+                summary.activeLoanBalance > 0
+                  ? "from-amber-400 to-orange-500"
+                  : "from-slate-200 to-slate-300"
+              }`}
+            />
+            <div className="p-3.5 sm:p-5 flex flex-col justify-between h-[calc(100%-4px)] gap-2.5">
+              <div className="flex items-start justify-between gap-2">
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground leading-tight">
+                  Active Loan
+                </span>
+                <div className="flex h-8 w-8 sm:h-9 sm:w-9 shrink-0 items-center justify-center rounded-xl bg-amber-50 text-amber-600 ring-1 ring-amber-100 transition-transform duration-200 group-hover:scale-105">
+                  <HandCoins className="h-4 w-4 sm:h-4.5 sm:w-4.5" />
+                </div>
+              </div>
+
+              <div className="space-y-1">
+                <div className="font-display text-lg sm:text-2xl font-bold tracking-tight text-foreground tabular-nums truncate">
+                  {formatCurrency(summary.activeLoanBalance, sym)}
+                </div>
+                <div className="flex flex-wrap items-center justify-between gap-1 text-[11px] text-muted-foreground">
+                  {summary.activeLoanBalance > 0 && latestApprovedLoanDue ? (
+                    <span className="inline-flex items-center gap-1 font-medium text-amber-700 truncate">
+                      <Calendar className="h-3 w-3 shrink-0" />
+                      <span className="truncate">
+                        {formatDueDate(latestApprovedLoanDue)}
+                      </span>
+                    </span>
+                  ) : (
+                    <span className="truncate tabular-nums">
+                      {formatCurrency(summary.totalRepaid, sym)} repaid
+                    </span>
+                  )}
+                  <span className="inline-flex items-center text-amber-700 opacity-75 group-hover:opacity-100 transition-opacity">
+                    <ChevronRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" />
+                  </span>
+                </div>
+                {summary.pendingLoanAmount > 0 && (
+                  <div className="text-[10px] font-semibold text-amber-700 truncate tabular-nums">
+                    {formatCurrency(summary.pendingLoanAmount, sym)} pending
+                  </div>
+                )}
+              </div>
+            </div>
+          </button>
+
+          {/* Card 3: My Loanable Limit (full-width on mobile for clean progress meter) */}
+          <button
+            type="button"
+            onClick={() => {
+              setHistoryTab(
+                summary.activeLoanBalance > 0 ? "repayments" : "loans"
+              );
+              window.scrollTo({ top: 0, behavior: "smooth" });
+            }}
+            style={{ animationDelay: "120ms" }}
+            className="group col-span-2 sm:col-span-1 relative overflow-hidden rounded-2xl border border-border/80 bg-card text-left shadow-xs transition-all duration-200 hover:-translate-y-0.5 hover:border-emerald-200 hover:shadow-md active:scale-[0.99] cursor-pointer animate-card-enter focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <div className="h-1 w-full bg-gradient-to-r from-emerald-500 to-teal-600" />
+            <div className="p-3.5 sm:p-5 flex flex-col justify-between h-[calc(100%-4px)] gap-2.5">
+              <div className="flex items-start justify-between gap-3">
+                <div className="space-y-1 min-w-0">
+                  <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground block">
+                    Loanable Limit
+                  </span>
+                  <div className="font-display text-xl sm:text-2xl font-bold tracking-tight text-primary tabular-nums truncate">
+                    {formatCurrency(summary.remainingLoanable, sym)}
+                  </div>
+                </div>
+                <div className="flex h-8 w-8 sm:h-9 sm:w-9 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600 ring-1 ring-emerald-100 transition-transform duration-200 group-hover:scale-105">
+                  <Wallet className="h-4 w-4 sm:h-4.5 sm:w-4.5" />
+                </div>
+              </div>
+
+              <div className="space-y-1.5">
+                <Progress
+                  value={summary.loanUtilizationPct}
+                  className="h-2"
+                  indicatorClassName={
+                    summary.loanUtilizationPct >= 85
+                      ? "bg-rose-500"
+                      : summary.loanUtilizationPct >= 60
+                      ? "bg-amber-500"
+                      : "bg-emerald-600"
+                  }
+                />
+                <div className="flex items-center justify-between gap-2 text-[11px] text-muted-foreground tabular-nums">
+                  <span>Max cap: {formatCurrency(summary.maxLoanLimit, sym)}</span>
+                  <span
+                    className={`font-semibold ${
+                      summary.loanUtilizationPct >= 85
+                        ? "text-rose-600"
+                        : summary.loanUtilizationPct >= 60
+                        ? "text-amber-700"
+                        : "text-emerald-700"
+                    }`}
+                  >
+                    {summary.loanUtilizationPct}% used
+                  </span>
+                </div>
+              </div>
+            </div>
+          </button>
         </div>
       </div>
 
-      {/* Personal KPI Cards */}
-      <div data-tour="kpi-cards" className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-        <Card className="animate-card-enter hover:-translate-y-0.5 hover:shadow-md">
-          <div className="p-5 flex items-start justify-between gap-3">
-            <div className="space-y-1 min-w-0">
-              <div className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                My Share Capital
+      {/* Pending / Category List Card */}
+      <div data-tour="history-section">
+      <Card
+        key={historyTab}
+        className={`animate-card-enter overflow-hidden ${
+          isDashboardTab && pendingReqCount > 0 ? "border-amber-200/90" : ""
+        }`}
+      >
+        <div
+          className={`border-b p-4 sm:px-5 space-y-3.5 ${
+            isDashboardTab && pendingReqCount > 0
+              ? "bg-gradient-to-r from-amber-50/70 via-card to-card"
+              : ""
+          }`}
+        >
+          {/* Row 1: Title + Contextual Add Button / Mobile Active Count Badge */}
+          <div className="flex items-center justify-between gap-2.5">
+            <div className="flex items-center gap-2.5 min-w-0 flex-1">
+              <div
+                className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-xl ring-1 ${
+                  isDashboardTab
+                    ? pendingReqCount > 0
+                      ? "bg-amber-100/80 text-amber-700 ring-amber-200/80"
+                      : "bg-emerald-50 text-emerald-700 ring-emerald-200/70"
+                    : historyTab === "shares"
+                    ? "bg-teal-50 text-teal-700 ring-teal-200/70"
+                    : historyTab === "loans"
+                    ? "bg-amber-50 text-amber-600 ring-amber-200/70"
+                    : "bg-emerald-50 text-emerald-700 ring-emerald-200/70"
+                }`}
+              >
+                {isDashboardTab ? (
+                  pendingReqCount > 0 ? (
+                    <Clock className="h-4 w-4" />
+                  ) : (
+                    <CheckCircle2 className="h-4 w-4" />
+                  )
+                ) : historyTab === "shares" ? (
+                  <Coins className="h-4 w-4" />
+                ) : historyTab === "loans" ? (
+                  <HandCoins className="h-4 w-4" />
+                ) : (
+                  <Receipt className="h-4 w-4" />
+                )}
               </div>
-              <div className="text-2xl font-bold tracking-tight text-emerald-700">
-                {formatCurrency(summary.shareCapital, sym)}
-              </div>
-              <div className="text-xs text-muted-foreground">
-                {summary.totalShares} confirmed shares
-                {summary.pendingShareCount > 0 && (
-                  <span className="ml-1.5 text-amber-700 font-medium">
-                    (+{summary.pendingShareCount} pending)
-                  </span>
+              <div className="flex items-center gap-2 min-w-0">
+                <h2 className="text-base font-semibold tracking-tight truncate">
+                  {activeSectionMeta.title}
+                </h2>
+                {isDashboardTab && (
+                  <Badge
+                    variant={pendingReqCount > 0 ? "warning" : "success"}
+                    className="lg:hidden shrink-0 text-[11px]"
+                  >
+                    <span className="tabular-nums">
+                      {filteredHistory.length}
+                    </span>
+                  </Badge>
                 )}
               </div>
             </div>
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-teal-50 text-teal-700">
-              <Coins className="h-5 w-5" />
-            </div>
-          </div>
-        </Card>
-
-        <Card
-          className="animate-card-enter hover:-translate-y-0.5 hover:shadow-md"
-          style={{ animationDelay: "60ms" }}
-        >
-          <div className="p-5 flex items-start justify-between gap-3">
-            <div className="space-y-1 min-w-0">
-              <div className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                My Active Loan Balance
-              </div>
-              <div className="text-2xl font-bold tracking-tight">
-                {formatCurrency(summary.activeLoanBalance, sym)}
-              </div>
-              <div className="text-xs text-muted-foreground">
-                {formatCurrency(summary.totalRepaid, sym)} repaid
-                {summary.pendingLoanAmount > 0 && (
-                  <span className="ml-1.5 text-amber-700 font-medium">
-                    • {formatCurrency(summary.pendingLoanAmount, sym)} pending
-                  </span>
-                )}
-              </div>
-              {summary.activeLoanBalance > 0 && latestApprovedLoanDue && (
-                <div className="text-[11px] font-medium text-amber-700">
-                  Due: {formatDueDate(latestApprovedLoanDue)}
-                </div>
-              )}
-            </div>
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-50 text-amber-600">
-              <HandCoins className="h-5 w-5" />
-            </div>
-          </div>
-        </Card>
-
-        <Card
-          className="animate-card-enter hover:-translate-y-0.5 hover:shadow-md"
-          style={{ animationDelay: "120ms" }}
-        >
-          <div className="p-5 space-y-2">
-            <div className="flex items-start justify-between gap-3">
-              <div className="space-y-1 min-w-0">
-                <div className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                  My Loanable Limit
-                </div>
-                <div className="text-2xl font-bold tracking-tight text-primary">
-                  {formatCurrency(summary.remainingLoanable, sym)}
-                </div>
-                <div className="text-xs text-muted-foreground">
-                  Max cap: {formatCurrency(summary.maxLoanLimit, sym)}
-                </div>
-              </div>
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600">
-                <Wallet className="h-5 w-5" />
-              </div>
-            </div>
-            <Progress value={summary.loanUtilizationPct} />
-          </div>
-        </Card>
-      </div>
-
-      {/* Cash In / Out History */}
-      <div ref={historyCardRef} data-tour="history-section" className="scroll-mt-16">
-      <Card className="animate-card-enter overflow-hidden">
-        <div className="border-b p-4 sm:px-5 space-y-3.5">
-          {/* Row 1: Title + Mobile Active Filter Indicator */}
-          <div className="flex items-start justify-between gap-2">
-            <div className="min-w-0">
-              <h2 className="text-base font-semibold tracking-tight">
-                Cash In / Out History
-              </h2>
-              <p className="text-xs text-muted-foreground">
-                All share deposits, loans, and repayments with status and
-                receipts.
-              </p>
-            </div>
-            <Badge
-              variant={historyTab === "pending" ? "warning" : "secondary"}
-              className="lg:hidden shrink-0 gap-1 text-[11px] capitalize"
-            >
-              <span>
-                {historyTab === "shares"
-                  ? "Shares"
-                  : historyTab === "loans"
-                  ? "Loans"
-                  : historyTab === "repayments"
-                  ? "Repayments"
-                  : "Pending"}
-              </span>
-              <span className="tabular-nums opacity-75">
-                ({filteredHistory.length})
-              </span>
-            </Badge>
+            {activeTabRequest && (
+              <Button
+                size="sm"
+                data-tour="send-request-btn"
+                onClick={() => openRequestModal(activeTabRequest.kind)}
+                className="shrink-0 h-8 px-3 text-xs"
+              >
+                <Plus className="h-3.5 w-3.5" /> {activeTabRequest.buttonLabel}
+              </Button>
+            )}
           </div>
 
-          {/* Row 2: Desktop Filter Tab Bar (mobile uses fixed bottom tabs) */}
+          {/* Row 2: Desktop Tab Bar (mobile uses fixed bottom tabs) */}
           <div
             data-tour="desktop-history-tabs"
             className="hidden lg:flex flex-wrap gap-1.5 rounded-lg border bg-muted/40 p-1 text-xs"
           >
             {(
               [
+                { id: "dashboard", label: "Dashboard", count: pendingReqCount },
                 { id: "shares", label: "Shares" },
                 { id: "loans", label: "Loans" },
                 { id: "repayments", label: "Repayments" },
-                { id: "pending", label: "Pending", count: pendingReqCount },
               ] as const
             ).map((tab) => (
               <button
@@ -1112,7 +1337,7 @@ export function MemberPortalView({
                     className={`rounded-full px-1.5 py-0.2 text-[10px] font-semibold tabular-nums ${
                       historyTab === tab.id
                         ? "bg-white/20 text-white"
-                        : tab.id === "pending"
+                        : tab.id === "dashboard"
                         ? "bg-amber-100 text-amber-800"
                         : "bg-muted text-muted-foreground"
                     }`}
@@ -1123,18 +1348,249 @@ export function MemberPortalView({
               </button>
             ))}
           </div>
+
+          {/* Row 3: Compact Inline Summary Strip + Status/Search Controls (Shares, Loans, Repayments) */}
+          {!isDashboardTab && (
+            <div className="space-y-3 pt-0.5">
+              {/* Compact Metrics Ribbon */}
+              <div className="grid grid-cols-3 gap-2 rounded-xl border border-border/75 bg-muted/35 p-2.5 sm:p-3 tabular-nums">
+                {historyTab === "shares" ? (
+                  <>
+                    <div className="min-w-0">
+                      <div className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground truncate">
+                        Capital
+                      </div>
+                      <div className="mt-0.5 font-display text-xs sm:text-sm font-bold text-emerald-700 truncate">
+                        {formatCurrency(summary.shareCapital, sym)}
+                      </div>
+                    </div>
+                    <div className="min-w-0 border-l border-border/70 pl-2.5">
+                      <div className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground truncate">
+                        Confirmed
+                      </div>
+                      <div className="mt-0.5 font-display text-xs sm:text-sm font-bold text-foreground truncate">
+                        {summary.totalShares} sh
+                      </div>
+                    </div>
+                    <div className="min-w-0 border-l border-border/70 pl-2.5">
+                      <div className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground truncate">
+                        Pending
+                      </div>
+                      <div
+                        className={`mt-0.5 font-display text-xs sm:text-sm font-bold truncate ${
+                          summary.pendingShareCount > 0
+                            ? "text-amber-700"
+                            : "text-muted-foreground"
+                        }`}
+                      >
+                        {summary.pendingShareCount > 0
+                          ? `+${summary.pendingShareCount} sh`
+                          : "None"}
+                      </div>
+                    </div>
+                  </>
+                ) : historyTab === "loans" ? (
+                  <>
+                    <div className="min-w-0">
+                      <div className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground truncate">
+                        Active Bal.
+                      </div>
+                      <div className="mt-0.5 font-display text-xs sm:text-sm font-bold text-foreground truncate">
+                        {formatCurrency(summary.activeLoanBalance, sym)}
+                      </div>
+                    </div>
+                    <div className="min-w-0 border-l border-border/70 pl-2.5">
+                      <div className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground truncate">
+                        Loanable
+                      </div>
+                      <div className="mt-0.5 font-display text-xs sm:text-sm font-bold text-primary truncate">
+                        {formatCurrency(summary.remainingLoanable, sym)}
+                      </div>
+                    </div>
+                    <div className="min-w-0 border-l border-border/70 pl-2.5">
+                      <div className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground truncate">
+                        Borrowed
+                      </div>
+                      <div className="mt-0.5 font-display text-xs sm:text-sm font-bold text-muted-foreground truncate">
+                        {formatCurrency(summary.totalApprovedLoans, sym)}
+                      </div>
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <div className="min-w-0">
+                      <div className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground truncate">
+                        Total Repaid
+                      </div>
+                      <div className="mt-0.5 font-display text-xs sm:text-sm font-bold text-emerald-700 truncate">
+                        {formatCurrency(summary.totalRepaid, sym)}
+                      </div>
+                    </div>
+                    <div className="min-w-0 border-l border-border/70 pl-2.5">
+                      <div className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground truncate">
+                        Loan Left
+                      </div>
+                      <div className="mt-0.5 font-display text-xs sm:text-sm font-bold text-foreground truncate">
+                        {formatCurrency(summary.activeLoanBalance, sym)}
+                      </div>
+                    </div>
+                    <div className="min-w-0 border-l border-border/70 pl-2.5">
+                      <div className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground truncate">
+                        Payments
+                      </div>
+                      <div className="mt-0.5 font-display text-xs sm:text-sm font-bold text-muted-foreground truncate">
+                        {tabStatusCounts.confirmed} paid
+                      </div>
+                    </div>
+                  </>
+                )}
+              </div>
+
+              {/* Status Pills (only when multiple statuses exist) + Optional Search */}
+              {(() => {
+                const distinctStatuses =
+                  (tabStatusCounts.confirmed > 0 ? 1 : 0) +
+                  (tabStatusCounts.pending > 0 ? 1 : 0) +
+                  (tabStatusCounts.rejected > 0 ? 1 : 0);
+                const showPills = distinctStatuses > 1;
+                const showSearch = tabHistory.length >= 4;
+                if (!showPills && !showSearch) return null;
+
+                return (
+                  <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                    {showPills ? (
+                      <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                        {(
+                          [
+                            {
+                              id: "all" as const,
+                              label: "All",
+                              count: tabStatusCounts.total,
+                              show: true,
+                            },
+                            {
+                              id: "confirmed" as const,
+                              label: "Confirmed",
+                              count: tabStatusCounts.confirmed,
+                              show: tabStatusCounts.confirmed > 0,
+                            },
+                            {
+                              id: "pending" as const,
+                              label: "Pending",
+                              count: tabStatusCounts.pending,
+                              show: tabStatusCounts.pending > 0,
+                            },
+                            {
+                              id: "rejected" as const,
+                              label: "Rejected",
+                              count: tabStatusCounts.rejected,
+                              show: tabStatusCounts.rejected > 0,
+                            },
+                          ] as const
+                        )
+                          .filter((pill) => pill.show)
+                          .map((pill) => (
+                            <button
+                              key={pill.id}
+                              type="button"
+                              onClick={() => setStatusFilter(pill.id)}
+                              className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 font-medium transition-colors cursor-pointer ${
+                                statusFilter === pill.id
+                                  ? "border-primary bg-primary text-primary-foreground shadow-xs"
+                                  : "border-border/80 bg-card text-muted-foreground hover:bg-accent hover:text-foreground"
+                              }`}
+                            >
+                              <span>{pill.label}</span>
+                              <span
+                                className={`tabular-nums text-[10px] ${
+                                  statusFilter === pill.id
+                                    ? "opacity-85"
+                                    : "opacity-70"
+                                }`}
+                              >
+                                {pill.count}
+                              </span>
+                            </button>
+                          ))}
+                      </div>
+                    ) : (
+                      <div />
+                    )}
+
+                    {showSearch && (
+                      <div className="relative w-full sm:w-56">
+                        <Search className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
+                        <input
+                          type="text"
+                          value={searchQuery}
+                          onChange={(e) => setSearchQuery(e.target.value)}
+                          placeholder={`Search ${historyTab}...`}
+                          className="h-8 w-full rounded-lg border border-input bg-card pl-8 pr-7 text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/15"
+                        />
+                        {searchQuery && (
+                          <button
+                            type="button"
+                            onClick={() => setSearchQuery("")}
+                            aria-label="Clear search"
+                            className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-0.5 text-muted-foreground hover:text-foreground cursor-pointer"
+                          >
+                            <X className="h-3 w-3" />
+                          </button>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
+            </div>
+          )}
         </div>
 
         <div className="p-0 sm:p-5">
           {filteredHistory.length === 0 ? (
             <EmptyState
-              icon={Wallet}
-              title="No transactions match this filter"
-              description="Submit a share deposit, loan request, or repayment proof to see it here."
+              icon={
+                !isDashboardTab && tabHistory.length > 0
+                  ? Search
+                  : isDashboardTab
+                  ? CheckCircle2
+                  : historyTab === "shares"
+                  ? Coins
+                  : historyTab === "loans"
+                  ? HandCoins
+                  : Receipt
+              }
+              title={
+                !isDashboardTab && tabHistory.length > 0
+                  ? "No matches"
+                  : isDashboardTab
+                  ? "No pending requests"
+                  : `No ${historyTab} yet`
+              }
+              description={
+                !isDashboardTab && tabHistory.length > 0
+                  ? "Adjust your filter or search."
+                  : isDashboardTab
+                  ? "You're all caught up — no requests awaiting approval."
+                  : historyTab === "shares"
+                  ? "Your share deposits and withdrawals will appear here."
+                  : historyTab === "loans"
+                  ? "Your loan requests and approved loans will appear here."
+                  : "Your submitted loan repayments will appear here."
+              }
               action={
-                <Button size="sm" onClick={() => openRequestModal("share_in")}>
-                  <Send className="h-3.5 w-3.5" /> Send Request
-                </Button>
+                !isDashboardTab && tabHistory.length > 0 ? (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => {
+                      setStatusFilter("all");
+                      setSearchQuery("");
+                    }}
+                  >
+                    Clear Filters
+                  </Button>
+                ) : undefined
               }
             />
           ) : (
@@ -1144,28 +1600,32 @@ export function MemberPortalView({
                 <Table>
                   <TableHeader>
                     <TableRow>
-                      <TableHead>Type</TableHead>
+                      <TableHead>Transaction</TableHead>
                       <TableHead>Status</TableHead>
                       <TableHead className="text-right">Amount</TableHead>
                       <TableHead>Date / Due</TableHead>
-                      <TableHead>Receipt</TableHead>
                       <TableHead className="w-[24%]">Remarks</TableHead>
+                      <TableHead className="text-right">Actions</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
                     {filteredHistory.map((item) => (
                       <TableRow key={item.id}>
                         <TableCell className="whitespace-nowrap">
-                          <div className="flex items-center gap-2">
-                            {item.flow === "in" ? (
-                              <Badge variant="success" className="gap-1">
-                                <ArrowDownLeft className="h-3 w-3" /> In
-                              </Badge>
-                            ) : (
-                              <Badge variant="warning" className="gap-1">
-                                <ArrowUpRight className="h-3 w-3" /> Out
-                              </Badge>
-                            )}
+                          <div className="flex items-center gap-2.5">
+                            <div
+                              className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${
+                                item.flow === "in"
+                                  ? "bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200/70"
+                                  : "bg-amber-50 text-amber-700 ring-1 ring-amber-200/70"
+                              }`}
+                            >
+                              {item.flow === "in" ? (
+                                <ArrowDownLeft className="h-4 w-4" />
+                              ) : (
+                                <ArrowUpRight className="h-4 w-4" />
+                              )}
+                            </div>
                             <span className="font-medium text-foreground">
                               {item.typeLabel}
                             </span>
@@ -1187,7 +1647,7 @@ export function MemberPortalView({
                           )}
                         </TableCell>
                         <TableCell
-                          className={`text-right font-bold tabular-nums whitespace-nowrap ${
+                          className={`text-right font-display font-bold tabular-nums whitespace-nowrap ${
                             item.flow === "in"
                               ? "text-emerald-700"
                               : "text-foreground"
@@ -1198,32 +1658,14 @@ export function MemberPortalView({
                         </TableCell>
                         <TableCell className="whitespace-nowrap text-xs text-muted-foreground">
                           <div>{formatHumanTimestamp(item.timestamp)}</div>
-                          {"dueDate" in item && item.dueDate && item.status !== "pending" && (
-                            <div className="text-[11px] font-medium text-amber-700">
-                              Due {formatDate(item.dueDate)}
-                            </div>
-                          )}
-                        </TableCell>
-                        <TableCell className="whitespace-nowrap">
-                          {item.attachmentUrl ? (
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              onClick={() =>
-                                setViewingAttachment({
-                                  url: item.attachmentUrl!,
-                                  name: item.attachmentName || "Receipt",
-                                })
-                              }
-                              className="h-7 px-2.5 text-xs"
-                            >
-                              <Paperclip className="h-3 w-3" /> Receipt
-                            </Button>
-                          ) : (
-                            <span className="text-xs text-muted-foreground">
-                              —
-                            </span>
-                          )}
+                          {"dueDate" in item &&
+                            item.dueDate &&
+                            item.status !== "pending" && (
+                              <div className="mt-0.5 inline-flex items-center gap-1 text-[11px] font-medium text-amber-700">
+                                <Calendar className="h-3 w-3" /> Due{" "}
+                                {formatDate(item.dueDate)}
+                              </div>
+                            )}
                         </TableCell>
                         <TableCell
                           className="max-w-[220px] truncate text-xs text-muted-foreground"
@@ -1231,88 +1673,183 @@ export function MemberPortalView({
                         >
                           {item.remarks}
                         </TableCell>
+                        <TableCell className="whitespace-nowrap text-right">
+                          <div className="inline-flex items-center justify-end gap-1.5">
+                            {"rawLoan" in item && item.rawLoan && (
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                onClick={() => setSelectedLoan(item.rawLoan!)}
+                                className="h-7 px-2.5 text-xs"
+                              >
+                                <Eye className="h-3 w-3" /> Details
+                              </Button>
+                            )}
+                            {item.attachmentUrl ? (
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                onClick={() =>
+                                  setViewingAttachment({
+                                    url: item.attachmentUrl!,
+                                    name: item.attachmentName || "Receipt",
+                                  })
+                                }
+                                className="h-7 px-2.5 text-xs"
+                              >
+                                <Paperclip className="h-3 w-3" /> Receipt
+                              </Button>
+                            ) : !("rawLoan" in item && item.rawLoan) ? (
+                              <span className="text-xs text-muted-foreground">
+                                —
+                              </span>
+                            ) : null}
+                          </div>
+                        </TableCell>
                       </TableRow>
                     ))}
                   </TableBody>
                 </Table>
               </div>
 
-              {/* Mobile, Tablet & Compact Laptop Cards (< xl) */}
-              <div className="grid grid-cols-1 gap-3 p-3 sm:p-0 md:grid-cols-2 xl:hidden">
-                {filteredHistory.map((item) => (
-                  <div
-                    key={item.id}
-                    className="rounded-xl border border-border/80 bg-background/40 p-3.5 sm:p-4 space-y-2 transition-colors hover:bg-card"
-                  >
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="space-y-1">
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          {item.flow === "in" ? (
-                            <Badge variant="success" className="gap-1">
-                              <ArrowDownLeft className="h-3 w-3" /> Cash In
-                            </Badge>
-                          ) : (
-                            <Badge variant="warning" className="gap-1">
-                              <ArrowUpRight className="h-3 w-3" /> Cash Out
-                            </Badge>
-                          )}
-                          <span className="text-sm font-semibold">
-                            {item.typeLabel}
+              {/* Mobile, Tablet & Compact Laptop Ledger Tiles (< xl) */}
+              <div className="grid grid-cols-1 gap-2.5 p-3 sm:p-0 md:grid-cols-2 xl:hidden">
+                {filteredHistory.map((item) => {
+                  const hasRemarks =
+                    Boolean(item.remarks) && item.remarks !== "—";
+                  const hasLoanDetails = Boolean(
+                    "rawLoan" in item && item.rawLoan
+                  );
+                  const hasFooter =
+                    hasRemarks ||
+                    Boolean(item.attachmentUrl) ||
+                    hasLoanDetails;
+                  const statusAccent =
+                    item.status === "pending"
+                      ? "border-l-[3px] border-l-amber-400"
+                      : item.status === "rejected"
+                      ? "border-l-[3px] border-l-rose-400"
+                      : "";
+
+                  return (
+                    <div
+                      key={item.id}
+                      className={`rounded-xl border border-border/80 bg-card/80 p-3.5 sm:p-4 space-y-2.5 shadow-[0_1px_2px_rgba(15,23,42,0.03)] transition-all hover:border-border hover:bg-card ${statusAccent}`}
+                    >
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="flex items-start gap-2.5 min-w-0 flex-1">
+                          <div
+                            className={`mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${
+                              item.flow === "in"
+                                ? "bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200/70"
+                                : "bg-amber-50 text-amber-700 ring-1 ring-amber-200/70"
+                            }`}
+                          >
+                            {item.flow === "in" ? (
+                              <ArrowDownLeft className="h-4 w-4" />
+                            ) : (
+                              <ArrowUpRight className="h-4 w-4" />
+                            )}
+                          </div>
+                          <div className="min-w-0 flex-1">
+                            <div className="truncate text-sm font-semibold text-foreground leading-snug">
+                              {item.typeLabel}
+                            </div>
+                            <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-muted-foreground">
+                              <span>
+                                {formatHumanTimestamp(item.timestamp)}
+                              </span>
+                              {"dueDate" in item &&
+                                item.dueDate &&
+                                item.status !== "pending" && (
+                                  <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-1.5 py-0.2 font-medium text-amber-800 ring-1 ring-amber-200/70">
+                                    <Calendar className="h-2.5 w-2.5" /> Due{" "}
+                                    {formatDate(item.dueDate)}
+                                  </span>
+                                )}
+                            </div>
+                          </div>
+                        </div>
+
+                        <div className="text-right shrink-0">
+                          <div
+                            className={`font-display text-sm sm:text-base font-bold tabular-nums leading-snug ${
+                              item.flow === "in"
+                                ? "text-emerald-700"
+                                : "text-foreground"
+                            }`}
+                          >
+                            {item.flow === "in" ? "+" : "-"}
+                            {formatCurrency(item.amount, sym)}
+                          </div>
+                          <div className="mt-1">
+                            {item.status === "pending" ? (
+                              <Badge
+                                variant="warning"
+                                className="gap-1 text-[10px] px-1.5 py-0"
+                              >
+                                <Clock className="h-2.5 w-2.5" /> Pending
+                              </Badge>
+                            ) : item.status === "rejected" ? (
+                              <Badge
+                                variant="destructive"
+                                className="gap-1 text-[10px] px-1.5 py-0"
+                              >
+                                <XCircle className="h-2.5 w-2.5" /> Rejected
+                              </Badge>
+                            ) : (
+                              <Badge
+                                variant="success"
+                                className="gap-1 text-[10px] px-1.5 py-0"
+                              >
+                                <CheckCircle2 className="h-2.5 w-2.5" />{" "}
+                                Confirmed
+                              </Badge>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+
+                      {hasFooter && (
+                        <div className="flex items-center justify-between gap-2 border-t border-border/60 pt-2">
+                          <span
+                            className="truncate text-xs text-muted-foreground"
+                            title={hasRemarks ? item.remarks : undefined}
+                          >
+                            {hasRemarks ? item.remarks : ""}
                           </span>
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            {hasLoanDetails && "rawLoan" in item && item.rawLoan && (
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                onClick={() => setSelectedLoan(item.rawLoan!)}
+                                className="h-7 px-2.5 text-xs"
+                              >
+                                <Eye className="h-3 w-3" /> Details
+                              </Button>
+                            )}
+                            {item.attachmentUrl && (
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                onClick={() =>
+                                  setViewingAttachment({
+                                    url: item.attachmentUrl!,
+                                    name: item.attachmentName || "Receipt",
+                                  })
+                                }
+                                className="h-7 px-2.5 text-xs"
+                              >
+                                <Paperclip className="h-3 w-3" /> Receipt
+                              </Button>
+                            )}
+                          </div>
                         </div>
-                        <div className="text-xs text-muted-foreground">
-                          {formatHumanTimestamp(item.timestamp)}
-                          {"dueDate" in item && item.dueDate && item.status !== "pending" && (
-                            <span className="ml-1.5 font-medium text-amber-700">
-                              • Due {formatDate(item.dueDate)}
-                            </span>
-                          )}
-                        </div>
-                      </div>
-                      <div className="text-right">
-                        <div
-                          className={`text-sm font-bold tabular-nums ${
-                            item.flow === "in"
-                              ? "text-emerald-700"
-                              : "text-foreground"
-                          }`}
-                        >
-                          {item.flow === "in" ? "+" : "-"}
-                          {formatCurrency(item.amount, sym)}
-                        </div>
-                        <div className="mt-1">
-                          {item.status === "pending" ? (
-                            <Badge variant="warning">Pending</Badge>
-                          ) : item.status === "rejected" ? (
-                            <Badge variant="destructive">Rejected</Badge>
-                          ) : (
-                            <Badge variant="success">Confirmed</Badge>
-                          )}
-                        </div>
-                      </div>
-                    </div>
-                    <div className="flex items-center justify-between gap-2 pt-0.5">
-                      <span className="truncate text-xs text-muted-foreground">
-                        {item.remarks}
-                      </span>
-                      {item.attachmentUrl && (
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          onClick={() =>
-                            setViewingAttachment({
-                              url: item.attachmentUrl!,
-                              name: item.attachmentName || "Receipt",
-                            })
-                          }
-                          className="h-7 px-2.5 text-xs shrink-0"
-                        >
-                          <Paperclip className="h-3 w-3" /> Receipt
-                        </Button>
                       )}
                     </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             </>
           )}
@@ -1324,12 +1861,7 @@ export function MemberPortalView({
       <Dialog
         open={reqOpen}
         onOpenChange={setReqOpen}
-        title="Send Request for Confirmation"
-        description={
-          data.settings.appsScriptUrl
-            ? "Attach a receipt or proof image — it will be saved directly to Google Drive."
-            : "Attach a receipt image (connect Google Sheets in Settings to save files to Google Drive)."
-        }
+        title={activeRequestMeta.dialogTitle}
       >
         <form onSubmit={handleSubmitRequest} className="space-y-4">
           {reqError && (
@@ -1338,19 +1870,6 @@ export function MemberPortalView({
               <span>{reqError}</span>
             </div>
           )}
-
-          <div className="space-y-1.5">
-            <Label htmlFor="req-kind">Request Type</Label>
-            <Select
-              id="req-kind"
-              value={reqKind}
-              onChange={(e) => setReqKind(e.target.value as RequestKind)}
-            >
-              <option value="share_in">Share Deposit (Add Shares)</option>
-              <option value="loan">Loan Request</option>
-              <option value="repayment">Loan Repayment Proof</option>
-            </Select>
-          </div>
 
           {reqKind === "share_in" ? (
             <>
@@ -1460,7 +1979,7 @@ export function MemberPortalView({
 
           {/* Image Attachment Upload */}
           <div className="space-y-1.5">
-            <Label>Attachment Image (Proof / Receipt)</Label>
+            <Label>Receipt / Proof</Label>
             <label className="flex flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed border-border bg-muted/30 p-4 text-center cursor-pointer transition-colors hover:border-primary/50 hover:bg-muted/50">
               {previewUrl ? (
                 <div className="space-y-2 w-full">
@@ -1477,11 +1996,8 @@ export function MemberPortalView({
               ) : (
                 <>
                   <Upload className="h-5 w-5 text-muted-foreground" />
-                  <div className="text-xs text-muted-foreground">
-                    <span className="font-medium text-primary">
-                      Click to upload image
-                    </span>{" "}
-                    (JPG, PNG, WEBP)
+                  <div className="text-xs font-medium text-primary">
+                    Upload image
                   </div>
                 </>
               )}
@@ -1504,7 +2020,7 @@ export function MemberPortalView({
               Cancel
             </Button>
             <Button type="submit" disabled={uploading}>
-              {uploading ? "Uploading to Drive..." : "Submit for Confirmation"}
+              {uploading ? "Uploading to Drive..." : activeRequestMeta.submitLabel}
             </Button>
           </div>
         </form>
@@ -1514,6 +2030,17 @@ export function MemberPortalView({
       <ReceiptDialog
         attachment={viewingAttachment}
         onClose={() => setViewingAttachment(null)}
+      />
+
+      {/* Read-Only Loan Breakdown Dialog for Members */}
+      <LoanDetailsDialog
+        loan={selectedLoan}
+        summary={summary}
+        memberShares={memberShares}
+        memberLoans={memberLoans}
+        settings={data.settings}
+        onClose={() => setSelectedLoan(null)}
+        onViewReceipt={(att) => setViewingAttachment(att)}
       />
     </div>
   );

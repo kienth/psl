@@ -62,8 +62,8 @@ export function MemberLedgerSheet({
   const [layoutMode, setLayoutMode] = useState<"stacked" | "split">("stacked");
 
   const ledger = useMemo(
-    () => buildMemberLedger(shares, loans, settings, member.loanDueLabel),
-    [shares, loans, settings, member.loanDueLabel]
+    () => buildMemberLedger(shares, loans, settings),
+    [shares, loans, settings]
   );
 
   const paidMonthsCount = useMemo(
@@ -85,7 +85,7 @@ export function MemberLedgerSheet({
 
   const handleExportCsv = () => {
     const lines: string[] = [];
-    lines.push(`"Member","${member.name}","Code","${member.memberCode}","FY","${settings.fiscalYear}"`);
+    lines.push(`"Member","${member.name}","FY","${settings.fiscalYear}"`);
     lines.push("");
     lines.push("SHARE STATUS");
     lines.push("Month,Date Received,Amount,Total,Balance");
@@ -118,7 +118,12 @@ export function MemberLedgerSheet({
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `${member.memberCode}-ledger-FY${settings.fiscalYear}.csv`;
+    const safeFilePrefix =
+      member.name
+        .trim()
+        .replace(/[^a-zA-Z0-9]+/g, "-")
+        .replace(/^-+|-+$/g, "") || member.id;
+    a.download = `${safeFilePrefix}-ledger-FY${settings.fiscalYear}.csv`;
     a.click();
     URL.revokeObjectURL(url);
   };
@@ -146,9 +151,6 @@ export function MemberLedgerSheet({
                   <h2 className="truncate text-lg sm:text-xl font-bold uppercase tracking-tight text-foreground">
                     {member.name}
                   </h2>
-                  <Badge variant="secondary" className="font-mono text-[11px]">
-                    {member.memberCode}
-                  </Badge>
                 </div>
                 <div className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
                   <span>FY {settings.fiscalYear} Member Statement</span>

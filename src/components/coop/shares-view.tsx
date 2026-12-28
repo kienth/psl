@@ -37,7 +37,7 @@ export function SharesView() {
   const shareValue = data.settings.shareValue;
 
   const [memberFilter, setMemberFilter] = useState("all");
-  const [typeFilter, setTypeFilter] = useState<"all" | ShareTxType>("all");
+  const [subTab, setSubTab] = useState<"all" | "pending" | ShareTxType>("all");
   const [viewingReceipt, setViewingReceipt] =
     useState<ReceiptAttachment | null>(null);
 
@@ -48,7 +48,7 @@ export function SharesView() {
     const m = params.get("member");
     const t = params.get("type");
     if (m) setMemberFilter(m);
-    if (t === "in" || t === "out") setTypeFilter(t);
+    if (t === "in" || t === "out" || t === "pending") setSubTab(t);
   }, []);
 
   const memberMap = useMemo(
@@ -56,15 +56,21 @@ export function SharesView() {
     [memberSummaries]
   );
 
+  const pendingSharesCount = useMemo(
+    () => data.shares.filter((s) => s.status === "pending").length,
+    [data.shares]
+  );
+
   const filtered = useMemo(() => {
     return [...data.shares]
       .sort((a, b) => b.date.localeCompare(a.date))
       .filter((tx) => {
         if (memberFilter !== "all" && tx.memberId !== memberFilter) return false;
-        if (typeFilter !== "all" && tx.type !== typeFilter) return false;
+        if (subTab === "pending") return tx.status === "pending";
+        if (subTab !== "all" && tx.type !== subTab) return false;
         return true;
       });
-  }, [data.shares, memberFilter, typeFilter]);
+  }, [data.shares, memberFilter, subTab]);
 
   const totalIn = useMemo(
     () =>
@@ -85,7 +91,9 @@ export function SharesView() {
     <div className="space-y-6">
       {/* Header */}
       <div className="flex flex-col gap-1">
-        <h1 className="text-2xl font-bold tracking-tight">Shares Ledger</h1>
+        <h1 className="font-display text-2xl font-bold tracking-tight">
+          Shares Ledger
+        </h1>
         <p className="text-sm text-muted-foreground">
           Review and confirm member share submissions • Fixed unit value:{" "}
           <span className="font-semibold text-foreground">
@@ -94,80 +102,128 @@ export function SharesView() {
         </p>
       </div>
 
-      {/* Summary Strip */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-        <Card
-          className="animate-card-enter hover:-translate-y-0.5 hover:shadow-md"
+      {/* Summary Strip (2-up compact on mobile, 3-up on sm+) */}
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4">
+        <button
+          type="button"
+          onClick={() => setSubTab("in")}
           style={{ animationDelay: "40ms" }}
+          className="group relative overflow-hidden rounded-2xl border border-border/80 bg-card text-left shadow-xs transition-all duration-200 hover:-translate-y-0.5 hover:border-emerald-200 hover:shadow-md active:scale-[0.99] cursor-pointer animate-card-enter focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
-          <div className="p-5 flex items-start justify-between gap-3">
+          <div className="h-1 w-full bg-gradient-to-r from-emerald-500 to-teal-500" />
+          <div className="p-3.5 sm:p-5 flex items-start justify-between gap-2.5">
             <div className="space-y-1 min-w-0">
-              <div className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                Total Shares In
+              <div className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                Shares In
               </div>
-              <div className="text-2xl font-bold tracking-tight text-emerald-700 tabular-nums">
+              <div className="font-display text-lg sm:text-2xl font-bold tracking-tight text-emerald-700 tabular-nums truncate">
                 +{totalIn.toLocaleString()}{" "}
-                <span className="text-base font-semibold">shares</span>
+                <span className="text-xs sm:text-base font-semibold">sh</span>
               </div>
-              <div className="text-xs text-muted-foreground tabular-nums">
-                {formatCurrency(totalIn * shareValue, sym)} deposited
+              <div className="text-[11px] text-muted-foreground tabular-nums truncate">
+                {formatCurrency(totalIn * shareValue, sym)}
               </div>
             </div>
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600">
-              <ArrowDownLeft className="h-5 w-5" />
+            <div className="flex h-8 w-8 sm:h-10 sm:w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600 ring-1 ring-emerald-100 transition-transform group-hover:scale-105">
+              <ArrowDownLeft className="h-4 w-4 sm:h-5 sm:w-5" />
             </div>
           </div>
-        </Card>
+        </button>
 
-        <Card
-          className="animate-card-enter hover:-translate-y-0.5 hover:shadow-md"
+        <button
+          type="button"
+          onClick={() => setSubTab("out")}
           style={{ animationDelay: "90ms" }}
+          className="group relative overflow-hidden rounded-2xl border border-border/80 bg-card text-left shadow-xs transition-all duration-200 hover:-translate-y-0.5 hover:border-rose-200 hover:shadow-md active:scale-[0.99] cursor-pointer animate-card-enter focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
-          <div className="p-5 flex items-start justify-between gap-3">
+          <div className="h-1 w-full bg-gradient-to-r from-rose-400 to-rose-500" />
+          <div className="p-3.5 sm:p-5 flex items-start justify-between gap-2.5">
             <div className="space-y-1 min-w-0">
-              <div className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                Total Shares Out
+              <div className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                Shares Out
               </div>
-              <div className="text-2xl font-bold tracking-tight text-rose-600 tabular-nums">
+              <div className="font-display text-lg sm:text-2xl font-bold tracking-tight text-rose-600 tabular-nums truncate">
                 -{totalOut.toLocaleString()}{" "}
-                <span className="text-base font-semibold">shares</span>
+                <span className="text-xs sm:text-base font-semibold">sh</span>
               </div>
-              <div className="text-xs text-muted-foreground tabular-nums">
-                {formatCurrency(totalOut * shareValue, sym)} withdrawn
+              <div className="text-[11px] text-muted-foreground tabular-nums truncate">
+                {formatCurrency(totalOut * shareValue, sym)}
               </div>
             </div>
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-rose-50 text-rose-600">
-              <ArrowUpRight className="h-5 w-5" />
+            <div className="flex h-8 w-8 sm:h-10 sm:w-10 shrink-0 items-center justify-center rounded-xl bg-rose-50 text-rose-600 ring-1 ring-rose-100 transition-transform group-hover:scale-105">
+              <ArrowUpRight className="h-4 w-4 sm:h-5 sm:w-5" />
             </div>
           </div>
-        </Card>
+        </button>
 
-        <Card
-          className="animate-card-enter hover:-translate-y-0.5 hover:shadow-md"
+        <button
+          type="button"
+          onClick={() => setSubTab("all")}
           style={{ animationDelay: "140ms" }}
+          className="group col-span-2 sm:col-span-1 relative overflow-hidden rounded-2xl border border-border/80 bg-card text-left shadow-xs transition-all duration-200 hover:-translate-y-0.5 hover:border-teal-200 hover:shadow-md active:scale-[0.99] cursor-pointer animate-card-enter focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
-          <div className="p-5 flex items-start justify-between gap-3">
+          <div className="h-1 w-full bg-gradient-to-r from-teal-500 to-emerald-600" />
+          <div className="p-3.5 sm:p-5 flex items-start justify-between gap-2.5">
             <div className="space-y-1 min-w-0">
-              <div className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+              <div className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
                 Net Share Capital
               </div>
-              <div className="text-2xl font-bold tracking-tight text-foreground tabular-nums">
+              <div className="font-display text-xl sm:text-2xl font-bold tracking-tight text-foreground tabular-nums truncate">
                 {formatCurrency(stats.totalShareCapital, sym)}
               </div>
-              <div className="text-xs text-muted-foreground tabular-nums">
+              <div className="text-[11px] text-muted-foreground tabular-nums">
                 {stats.totalShares.toLocaleString()} active shares
               </div>
             </div>
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-teal-50 text-teal-700">
-              <Coins className="h-5 w-5" />
+            <div className="flex h-8 w-8 sm:h-10 sm:w-10 shrink-0 items-center justify-center rounded-xl bg-teal-50 text-teal-700 ring-1 ring-teal-100 transition-transform group-hover:scale-105">
+              <Coins className="h-4 w-4 sm:h-5 sm:w-5" />
             </div>
           </div>
-        </Card>
+        </button>
       </div>
 
-      {/* Filters */}
-      <div className="flex flex-col gap-3 sm:flex-row">
-        <div className="flex-1">
+      {/* Sub-Tabs + Member Filter */}
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex flex-wrap gap-1.5 rounded-xl border bg-card p-1">
+          {(
+            [
+              {
+                id: "pending" as const,
+                label: "Pending",
+                count: pendingSharesCount,
+              },
+              { id: "all" as const, label: "All" },
+              { id: "in" as const, label: "Deposits" },
+              { id: "out" as const, label: "Withdrawals" },
+            ] as const
+          ).map((tab) => (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => setSubTab(tab.id)}
+              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
+                subTab === tab.id
+                  ? "bg-primary text-primary-foreground shadow-xs"
+                  : "text-muted-foreground hover:bg-accent hover:text-foreground"
+              }`}
+            >
+              {tab.label}
+              {"count" in tab && tab.count > 0 && (
+                <span
+                  className={`rounded-full px-1.5 py-0.2 text-[10px] font-semibold tabular-nums ${
+                    subTab === tab.id
+                      ? "bg-white/20 text-white"
+                      : "bg-amber-100 text-amber-800"
+                  }`}
+                >
+                  {tab.count}
+                </span>
+              )}
+            </button>
+          ))}
+        </div>
+
+        <div className="w-full sm:w-56">
           <Select
             value={memberFilter}
             onChange={(e) => setMemberFilter(e.target.value)}
@@ -175,21 +231,9 @@ export function SharesView() {
             <option value="all">All Members</option>
             {data.members.map((m) => (
               <option key={m.id} value={m.id}>
-                {m.name} ({m.memberCode})
+                {m.name}
               </option>
             ))}
-          </Select>
-        </div>
-        <div className="w-full sm:w-48">
-          <Select
-            value={typeFilter}
-            onChange={(e) =>
-              setTypeFilter(e.target.value as "all" | ShareTxType)
-            }
-          >
-            <option value="all">All Types</option>
-            <option value="in">Deposits (In)</option>
-            <option value="out">Withdrawals (Out)</option>
           </Select>
         </div>
       </div>
@@ -200,20 +244,26 @@ export function SharesView() {
           {filtered.length === 0 ? (
             <EmptyState
               icon={Coins}
-              title="No share transactions found"
+              title={
+                subTab === "pending"
+                  ? "All caught up!"
+                  : "No share transactions found"
+              }
               description={
-                memberFilter !== "all" || typeFilter !== "all"
+                subTab === "pending"
+                  ? "There are no pending share deposits awaiting confirmation."
+                  : memberFilter !== "all" || subTab !== "all"
                   ? "No transactions match your current filters."
                   : "Member share deposits submitted through the Member Portal will appear here for confirmation."
               }
               action={
-                memberFilter !== "all" || typeFilter !== "all" ? (
+                memberFilter !== "all" || subTab !== "all" ? (
                   <Button
                     size="sm"
                     variant="outline"
                     onClick={() => {
                       setMemberFilter("all");
-                      setTypeFilter("all");
+                      setSubTab("all");
                     }}
                   >
                     Clear Filters
@@ -259,9 +309,6 @@ export function SharesView() {
                                   title={summary?.member.name ?? "Unknown"}
                                 >
                                   {summary?.member.name ?? "Unknown"}
-                                </div>
-                                <div className="text-xs font-mono text-muted-foreground">
-                                  {summary?.member.memberCode}
                                 </div>
                               </div>
                             </div>
@@ -371,7 +418,13 @@ export function SharesView() {
                   return (
                     <div
                       key={tx.id}
-                      className="rounded-xl border border-border/80 bg-background/40 p-3.5 sm:p-4 space-y-2.5 transition-colors hover:bg-card"
+                      className={`rounded-xl border border-border/80 bg-card/80 p-3.5 sm:p-4 space-y-2.5 shadow-[0_1px_2px_rgba(15,23,42,0.03)] transition-colors hover:bg-card ${
+                        tx.status === "pending"
+                          ? "border-l-[3px] border-l-amber-400"
+                          : tx.status === "rejected"
+                          ? "border-l-[3px] border-l-rose-400"
+                          : ""
+                      }`}
                     >
                       <div className="flex items-start justify-between gap-2">
                         <div className="flex items-center gap-2.5 min-w-0">
@@ -384,10 +437,7 @@ export function SharesView() {
                               {summary?.member.name ?? "Unknown"}
                             </div>
                             <div className="text-xs text-muted-foreground">
-                              {formatDate(tx.date)} •{" "}
-                              <span className="font-mono">
-                                {summary?.member.memberCode}
-                              </span>
+                              {formatDate(tx.date)}
                             </div>
                           </div>
                         </div>

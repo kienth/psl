@@ -13,6 +13,8 @@ import {
   TrendingUp,
   Plus,
   Paperclip,
+  ChevronRight,
+  Search,
 } from "lucide-react";
 import { useCoop } from "@/context/coop-context";
 import { formatCurrency, formatDate } from "@/lib/utils";
@@ -67,11 +69,20 @@ export function DashboardView({ onNavigate }: DashboardViewProps) {
     React.useState<ReceiptAttachment | null>(null);
   const [approvingLoan, setApprovingLoan] =
     React.useState<ApprovingLoanTarget | null>(null);
+  const [memberQuery, setMemberQuery] = React.useState("");
 
   const memberMap = React.useMemo(
     () => new Map(memberSummaries.map((s) => [s.member.id, s])),
     [memberSummaries]
   );
+
+  const filteredMemberSummaries = React.useMemo(() => {
+    const q = memberQuery.trim().toLowerCase();
+    if (!q) return memberSummaries;
+    return memberSummaries.filter((s) =>
+      s.member.name.toLowerCase().includes(q)
+    );
+  }, [memberSummaries, memberQuery]);
 
   const deployedPct =
     stats.totalShareCapital > 0
@@ -142,110 +153,153 @@ export function DashboardView({ onNavigate }: DashboardViewProps) {
         </div>
       </div>
 
-      {/* KPI Cards */}
-      <div className="grid grid-cols-1 gap-3.5 sm:gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <Card
-          className="animate-card-enter hover:-translate-y-0.5 hover:shadow-md hover:border-teal-200/80"
+      {/* KPI Cards (2-up compact grid on mobile, 4-up on xl+) */}
+      <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
+        <button
+          type="button"
+          onClick={() => onNavigate("shares")}
+          className="group relative overflow-hidden rounded-2xl border border-border/80 bg-card text-left shadow-xs transition-all duration-200 hover:-translate-y-0.5 hover:border-teal-200 hover:shadow-md active:scale-[0.99] cursor-pointer animate-card-enter focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           style={{ animationDelay: "40ms" }}
         >
-          <CardHeader className="flex flex-row items-center justify-between pb-2">
-            <CardTitle className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-              Total Share Capital
-            </CardTitle>
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-teal-50 text-teal-700 ring-1 ring-teal-100">
-              <Coins className="h-4.5 w-4.5" />
-            </div>
-          </CardHeader>
-          <CardContent>
-            <div className="font-display text-2xl font-bold tracking-tight tabular-nums">
-              {formatCurrency(stats.totalShareCapital, sym)}
-            </div>
-            <p className="mt-1 text-xs text-muted-foreground tabular-nums">
-              {stats.totalShares.toLocaleString()} shares across{" "}
-              {stats.activeMembers} active members
-            </p>
-          </CardContent>
-        </Card>
-
-        <Card
-          className="animate-card-enter hover:-translate-y-0.5 hover:shadow-md hover:border-amber-200/80"
-          style={{ animationDelay: "90ms" }}
-        >
-          <CardHeader className="flex flex-row items-center justify-between pb-2">
-            <CardTitle className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-              Active Loans Balance
-            </CardTitle>
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-amber-50 text-amber-600 ring-1 ring-amber-100">
-              <HandCoins className="h-4.5 w-4.5" />
-            </div>
-          </CardHeader>
-          <CardContent>
-            <div className="font-display text-2xl font-bold tracking-tight tabular-nums">
-              {formatCurrency(stats.activeLoansOutstanding, sym)}
-            </div>
-            <p className="mt-1 text-xs text-muted-foreground tabular-nums">
-              {formatCurrency(stats.totalRepayments, sym)} repaid of{" "}
-              {formatCurrency(stats.totalLoansDisbursed, sym)}
-            </p>
-          </CardContent>
-        </Card>
-
-        <Card
-          className="animate-card-enter hover:-translate-y-0.5 hover:shadow-md hover:border-emerald-200/80"
-          style={{ animationDelay: "140ms" }}
-        >
-          <CardHeader className="flex flex-row items-center justify-between pb-2">
-            <CardTitle className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-              Available Co-op Fund
-            </CardTitle>
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600 ring-1 ring-emerald-100">
-              <Wallet className="h-4.5 w-4.5" />
-            </div>
-          </CardHeader>
-          <CardContent>
-            <div className="font-display text-2xl font-bold tracking-tight text-emerald-700 tabular-nums">
-              {formatCurrency(stats.availableFundBalance, sym)}
-            </div>
-            <p className="mt-1 text-xs text-muted-foreground tabular-nums">
-              {liquidityPct}% liquid • {deployedPct}% loaned out
-            </p>
-          </CardContent>
-        </Card>
-
-        <Card
-          className={`animate-card-enter hover:-translate-y-0.5 hover:shadow-md ${
-            stats.totalPendingConfirmations > 0
-              ? "border-amber-200 bg-gradient-to-br from-amber-50/70 to-card"
-              : "hover:border-slate-300/80"
-          }`}
-          style={{ animationDelay: "190ms" }}
-        >
-          <CardHeader className="flex flex-row items-center justify-between pb-2">
-            <CardTitle className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-              Pending Confirmations
-            </CardTitle>
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-amber-100/80 text-amber-700 ring-1 ring-amber-200/70">
-              <Clock className="h-4.5 w-4.5" />
-            </div>
-          </CardHeader>
-          <CardContent>
-            <div className="flex items-baseline gap-2 tabular-nums">
-              <span className="font-display text-2xl font-bold tracking-tight">
-                {stats.totalPendingConfirmations}
+          <div className="h-1 w-full bg-gradient-to-r from-teal-500 to-emerald-500" />
+          <div className="p-3.5 sm:p-5 flex flex-col justify-between h-[calc(100%-4px)] gap-2.5">
+            <div className="flex items-start justify-between gap-2">
+              <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground leading-tight">
+                Share Capital
               </span>
-              {stats.pendingLoansAmount > 0 && (
-                <span className="text-sm font-semibold text-amber-700">
-                  ({formatCurrency(stats.pendingLoansAmount, sym)})
-                </span>
-              )}
+              <div className="flex h-8 w-8 sm:h-9 sm:w-9 shrink-0 items-center justify-center rounded-xl bg-teal-50 text-teal-700 ring-1 ring-teal-100 transition-transform duration-200 group-hover:scale-105">
+                <Coins className="h-4 w-4 sm:h-4.5 sm:w-4.5" />
+              </div>
             </div>
-            <p className="mt-1 text-xs text-muted-foreground">
-              {stats.totalPendingConfirmations === 0
-                ? "All member requests reviewed"
-                : `${stats.pendingSharesCount} shares • ${stats.pendingLoansCount} loans • ${stats.pendingRepaymentsCount} repayments`}
-            </p>
-          </CardContent>
-        </Card>
+            <div>
+              <div className="font-display text-lg sm:text-2xl font-bold tracking-tight text-foreground tabular-nums truncate">
+                {formatCurrency(stats.totalShareCapital, sym)}
+              </div>
+              <div className="mt-1 flex items-center justify-between gap-1 text-[11px] text-muted-foreground tabular-nums">
+                <span className="truncate">
+                  {stats.totalShares.toLocaleString()} sh • {stats.activeMembers}{" "}
+                  active
+                </span>
+                <ChevronRight className="h-3.5 w-3.5 shrink-0 text-teal-700 opacity-70 transition-transform group-hover:translate-x-0.5 group-hover:opacity-100" />
+              </div>
+            </div>
+          </div>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => onNavigate("loans")}
+          className="group relative overflow-hidden rounded-2xl border border-border/80 bg-card text-left shadow-xs transition-all duration-200 hover:-translate-y-0.5 hover:border-amber-200 hover:shadow-md active:scale-[0.99] cursor-pointer animate-card-enter focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          style={{ animationDelay: "80ms" }}
+        >
+          <div className="h-1 w-full bg-gradient-to-r from-amber-400 to-orange-500" />
+          <div className="p-3.5 sm:p-5 flex flex-col justify-between h-[calc(100%-4px)] gap-2.5">
+            <div className="flex items-start justify-between gap-2">
+              <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground leading-tight">
+                Active Loans
+              </span>
+              <div className="flex h-8 w-8 sm:h-9 sm:w-9 shrink-0 items-center justify-center rounded-xl bg-amber-50 text-amber-600 ring-1 ring-amber-100 transition-transform duration-200 group-hover:scale-105">
+                <HandCoins className="h-4 w-4 sm:h-4.5 sm:w-4.5" />
+              </div>
+            </div>
+            <div>
+              <div className="font-display text-lg sm:text-2xl font-bold tracking-tight text-foreground tabular-nums truncate">
+                {formatCurrency(stats.activeLoansOutstanding, sym)}
+              </div>
+              <div className="mt-1 flex items-center justify-between gap-1 text-[11px] text-muted-foreground tabular-nums">
+                <span className="truncate">
+                  {formatCurrency(stats.totalRepayments, sym)} repaid
+                </span>
+                <ChevronRight className="h-3.5 w-3.5 shrink-0 text-amber-700 opacity-70 transition-transform group-hover:translate-x-0.5 group-hover:opacity-100" />
+              </div>
+            </div>
+          </div>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => onNavigate("shares")}
+          className="group relative overflow-hidden rounded-2xl border border-border/80 bg-card text-left shadow-xs transition-all duration-200 hover:-translate-y-0.5 hover:border-emerald-200 hover:shadow-md active:scale-[0.99] cursor-pointer animate-card-enter focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          style={{ animationDelay: "120ms" }}
+        >
+          <div className="h-1 w-full bg-gradient-to-r from-emerald-500 to-teal-600" />
+          <div className="p-3.5 sm:p-5 flex flex-col justify-between h-[calc(100%-4px)] gap-2.5">
+            <div className="flex items-start justify-between gap-2">
+              <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground leading-tight">
+                Available Fund
+              </span>
+              <div className="flex h-8 w-8 sm:h-9 sm:w-9 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600 ring-1 ring-emerald-100 transition-transform duration-200 group-hover:scale-105">
+                <Wallet className="h-4 w-4 sm:h-4.5 sm:w-4.5" />
+              </div>
+            </div>
+            <div>
+              <div className="font-display text-lg sm:text-2xl font-bold tracking-tight text-emerald-700 tabular-nums truncate">
+                {formatCurrency(stats.availableFundBalance, sym)}
+              </div>
+              <div className="mt-1 flex items-center justify-between gap-1 text-[11px] text-muted-foreground tabular-nums">
+                <span className="truncate">
+                  {liquidityPct}% liquid • {deployedPct}% out
+                </span>
+                <ChevronRight className="h-3.5 w-3.5 shrink-0 text-emerald-700 opacity-70 transition-transform group-hover:translate-x-0.5 group-hover:opacity-100" />
+              </div>
+            </div>
+          </div>
+        </button>
+
+        <button
+          type="button"
+          onClick={() =>
+            onNavigate(
+              stats.pendingLoansCount + stats.pendingRepaymentsCount > 0
+                ? "loans"
+                : "shares"
+            )
+          }
+          className={`group relative overflow-hidden rounded-2xl border text-left shadow-xs transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md active:scale-[0.99] cursor-pointer animate-card-enter focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+            stats.totalPendingConfirmations > 0
+              ? "border-amber-200 bg-gradient-to-br from-amber-50/70 to-card hover:border-amber-300"
+              : "border-border/80 bg-card hover:border-slate-300/80"
+          }`}
+          style={{ animationDelay: "160ms" }}
+        >
+          <div
+            className={`h-1 w-full bg-gradient-to-r ${
+              stats.totalPendingConfirmations > 0
+                ? "from-amber-500 to-orange-500"
+                : "from-slate-200 to-slate-300"
+            }`}
+          />
+          <div className="p-3.5 sm:p-5 flex flex-col justify-between h-[calc(100%-4px)] gap-2.5">
+            <div className="flex items-start justify-between gap-2">
+              <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground leading-tight">
+                Pending
+              </span>
+              <div className="flex h-8 w-8 sm:h-9 sm:w-9 shrink-0 items-center justify-center rounded-xl bg-amber-100/80 text-amber-700 ring-1 ring-amber-200/70 transition-transform duration-200 group-hover:scale-105">
+                <Clock className="h-4 w-4 sm:h-4.5 sm:w-4.5" />
+              </div>
+            </div>
+            <div>
+              <div className="flex items-baseline gap-1.5 tabular-nums">
+                <span className="font-display text-lg sm:text-2xl font-bold tracking-tight text-foreground">
+                  {stats.totalPendingConfirmations}
+                </span>
+                {stats.pendingLoansAmount > 0 && (
+                  <span className="truncate text-xs font-semibold text-amber-700">
+                    ({formatCurrency(stats.pendingLoansAmount, sym)})
+                  </span>
+                )}
+              </div>
+              <div className="mt-1 flex items-center justify-between gap-1 text-[11px] text-muted-foreground">
+                <span className="truncate">
+                  {stats.totalPendingConfirmations === 0
+                    ? "All reviewed"
+                    : `${stats.pendingSharesCount} sh • ${stats.pendingLoansCount} ln • ${stats.pendingRepaymentsCount} rep`}
+                </span>
+                <ChevronRight className="h-3.5 w-3.5 shrink-0 text-amber-700 opacity-70 transition-transform group-hover:translate-x-0.5 group-hover:opacity-100" />
+              </div>
+            </div>
+          </div>
+        </button>
       </div>
 
       {/* Co-op Fund Allocation Bar */}
@@ -285,18 +339,17 @@ export function DashboardView({ onNavigate }: DashboardViewProps) {
 
       {/* Pending Confirmations Queue (Shares, Loans & Repayments) */}
       {(pendingLoans.length > 0 || pendingShares.length > 0) && (
-        <Card className="border-amber-200/80 animate-card-enter">
-          <CardHeader className="flex flex-row items-center justify-between gap-2 pb-3">
+        <Card className="border-amber-200/90 overflow-hidden animate-card-enter">
+          <CardHeader className="flex flex-row items-center justify-between gap-2 pb-3 border-b bg-gradient-to-r from-amber-50/70 via-card to-card">
             <div>
               <CardTitle className="text-base flex items-center gap-2">
-                Pending Member Confirmations
+                Pending Confirmations
                 <Badge variant="warning">
                   {pendingLoans.length + pendingShares.length}
                 </Badge>
               </CardTitle>
               <CardDescription>
-                Verify receipts and approve member share deposits, loan
-                requests, and repayments.
+                Verify receipts and approve member submissions.
               </CardDescription>
             </div>
             <Button
@@ -308,14 +361,14 @@ export function DashboardView({ onNavigate }: DashboardViewProps) {
               View all <ArrowRight className="h-3.5 w-3.5" />
             </Button>
           </CardHeader>
-          <CardContent className="space-y-3">
+          <CardContent className="space-y-3 pt-4">
             {pendingShares.map((sh) => {
               const summary = memberMap.get(sh.memberId);
               const memberName = summary?.member.name ?? "Unknown Member";
               return (
                 <div
                   key={sh.id}
-                  className="flex flex-col gap-3 rounded-xl border bg-background/70 p-3.5 transition-all duration-150 hover:border-amber-300/80 hover:bg-card sm:flex-row sm:items-center sm:justify-between"
+                  className="flex flex-col gap-3 rounded-xl border border-border/80 border-l-[3px] border-l-amber-400 bg-card p-3.5 transition-all duration-150 hover:border-amber-300/80 sm:flex-row sm:items-center sm:justify-between"
                 >
                   <div className="flex items-start gap-3 min-w-0">
                     <MemberAvatar name={memberName} className="mt-0.5" />
@@ -393,7 +446,7 @@ export function DashboardView({ onNavigate }: DashboardViewProps) {
               return (
                 <div
                   key={loan.id}
-                  className="flex flex-col gap-3 rounded-xl border bg-background/70 p-3.5 transition-all duration-150 hover:border-amber-300/80 hover:bg-card sm:flex-row sm:items-center sm:justify-between"
+                  className="flex flex-col gap-3 rounded-xl border border-border/80 border-l-[3px] border-l-amber-400 bg-card p-3.5 transition-all duration-150 hover:border-amber-300/80 sm:flex-row sm:items-center sm:justify-between"
                 >
                   <div className="flex items-start gap-3 min-w-0">
                     <MemberAvatar name={memberName} className="mt-0.5" />
@@ -401,9 +454,6 @@ export function DashboardView({ onNavigate }: DashboardViewProps) {
                       <div className="flex flex-wrap items-center gap-2">
                         <span className="font-semibold text-sm">
                           {memberName}
-                        </span>
-                        <span className="text-xs text-muted-foreground">
-                          {summary?.member.memberCode}
                         </span>
                         {isRepayment ? (
                           <Badge variant="info">Loan Repayment</Badge>
@@ -469,7 +519,6 @@ export function DashboardView({ onNavigate }: DashboardViewProps) {
                           setApprovingLoan({
                             loan,
                             memberName,
-                            memberCode: summary?.member.memberCode,
                           });
                         }
                       }}
@@ -488,26 +537,50 @@ export function DashboardView({ onNavigate }: DashboardViewProps) {
 
       {/* Member Balances Summary */}
       <Card className="animate-card-enter">
-        <CardHeader className="flex flex-row items-center justify-between gap-2">
+        <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <CardTitle className="text-base flex items-center gap-2">
               <Users className="h-4 w-4 text-primary" />
               Member Balances &amp; Loan Capacity
             </CardTitle>
             <CardDescription>
-              Max loanable per member is capped at{" "}
-              {Math.round(data.settings.maxLoanMultiplier * 100)}% of their
-              share capital.
+              Max loanable capped at{" "}
+              {Math.round(data.settings.maxLoanMultiplier * 100)}% of share
+              capital.
             </CardDescription>
           </div>
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => onNavigate("members")}
-            className="shrink-0"
-          >
-            Manage <ArrowRight className="h-3.5 w-3.5" />
-          </Button>
+          <div className="flex items-center gap-2">
+            {memberSummaries.length >= 5 && (
+              <div className="relative flex-1 sm:w-48">
+                <Search className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
+                <input
+                  type="text"
+                  value={memberQuery}
+                  onChange={(e) => setMemberQuery(e.target.value)}
+                  placeholder="Filter member..."
+                  className="h-8 w-full rounded-lg border border-input bg-card pl-8 pr-7 text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/15"
+                />
+                {memberQuery && (
+                  <button
+                    type="button"
+                    onClick={() => setMemberQuery("")}
+                    aria-label="Clear filter"
+                    className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-0.5 text-muted-foreground hover:text-foreground cursor-pointer"
+                  >
+                    <X className="h-3 w-3" />
+                  </button>
+                )}
+              </div>
+            )}
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => onNavigate("members")}
+              className="shrink-0 h-8"
+            >
+              Manage <ArrowRight className="h-3.5 w-3.5" />
+            </Button>
+          </div>
         </CardHeader>
         <CardContent>
           {memberSummaries.length === 0 ? (
@@ -518,6 +591,21 @@ export function DashboardView({ onNavigate }: DashboardViewProps) {
               action={
                 <Button size="sm" onClick={() => onNavigate("members")}>
                   <Plus className="h-4 w-4" /> Add Member
+                </Button>
+              }
+            />
+          ) : filteredMemberSummaries.length === 0 ? (
+            <EmptyState
+              icon={Search}
+              title="No matching members"
+              description="Try another name or clear your search."
+              action={
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => setMemberQuery("")}
+                >
+                  Clear Filter
                 </Button>
               }
             />
@@ -536,7 +624,7 @@ export function DashboardView({ onNavigate }: DashboardViewProps) {
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {memberSummaries.map((s) => (
+                    {filteredMemberSummaries.map((s) => (
                       <TableRow key={s.member.id}>
                         <TableCell className="max-w-[260px]">
                           <div className="flex items-center gap-2.5 min-w-0">
@@ -548,16 +636,11 @@ export function DashboardView({ onNavigate }: DashboardViewProps) {
                               >
                                 {s.member.name}
                               </div>
-                              <div className="text-xs text-muted-foreground whitespace-nowrap">
-                                <span className="font-mono">
-                                  {s.member.memberCode}
-                                </span>
-                                {s.pendingLoanCount > 0 && (
-                                  <span className="ml-2 text-amber-700 font-medium">
-                                    • {s.pendingLoanCount} pending
-                                  </span>
-                                )}
-                              </div>
+                              {s.pendingLoanCount > 0 && (
+                                <div className="text-xs text-amber-700 font-medium whitespace-nowrap">
+                                  {s.pendingLoanCount} pending
+                                </div>
+                              )}
                             </div>
                           </div>
                         </TableCell>
@@ -581,8 +664,10 @@ export function DashboardView({ onNavigate }: DashboardViewProps) {
                               value={s.loanUtilizationPct}
                               indicatorClassName={
                                 s.loanUtilizationPct >= 85
+                                  ? "bg-rose-500"
+                                  : s.loanUtilizationPct >= 60
                                   ? "bg-amber-500"
-                                  : "bg-primary"
+                                  : "bg-emerald-600"
                               }
                             />
                             <span className="w-9 text-right text-xs text-muted-foreground tabular-nums">
@@ -598,10 +683,10 @@ export function DashboardView({ onNavigate }: DashboardViewProps) {
 
               {/* Mobile & Tablet Responsive Cards */}
               <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:hidden">
-                {memberSummaries.map((s) => (
+                {filteredMemberSummaries.map((s) => (
                   <div
                     key={s.member.id}
-                    className="rounded-xl border bg-background/40 p-3.5 space-y-2.5 transition-colors hover:bg-card"
+                    className="rounded-xl border border-border/80 bg-card/80 p-3.5 space-y-2.5 shadow-[0_1px_2px_rgba(15,23,42,0.03)] transition-colors hover:bg-card"
                   >
                     <div className="flex items-center justify-between gap-2">
                       <div className="flex items-center gap-2.5 min-w-0">
@@ -610,8 +695,8 @@ export function DashboardView({ onNavigate }: DashboardViewProps) {
                           <div className="truncate font-semibold text-sm">
                             {s.member.name}
                           </div>
-                          <div className="text-xs text-muted-foreground">
-                            {s.member.memberCode} • {s.totalShares} shares
+                          <div className="text-xs text-muted-foreground tabular-nums">
+                            {s.totalShares} shares
                           </div>
                         </div>
                       </div>
@@ -623,29 +708,44 @@ export function DashboardView({ onNavigate }: DashboardViewProps) {
                         {s.member.status}
                       </Badge>
                     </div>
-                    <div className="grid grid-cols-3 gap-2 text-xs">
+                    <div className="grid grid-cols-3 gap-2 text-xs tabular-nums">
                       <div className="rounded-lg bg-muted/60 p-2">
-                        <div className="text-muted-foreground">Shares</div>
-                        <div className="font-semibold text-emerald-700 mt-0.5">
+                        <div className="text-[10px] font-medium uppercase text-muted-foreground">
+                          Shares
+                        </div>
+                        <div className="font-semibold text-emerald-700 mt-0.5 truncate">
                           {formatCurrency(s.shareCapital, sym)}
                         </div>
                       </div>
                       <div className="rounded-lg bg-muted/60 p-2">
-                        <div className="text-muted-foreground">Loan Bal.</div>
-                        <div className="font-semibold mt-0.5">
+                        <div className="text-[10px] font-medium uppercase text-muted-foreground">
+                          Loan Bal.
+                        </div>
+                        <div className="font-semibold mt-0.5 truncate">
                           {formatCurrency(s.activeLoanBalance, sym)}
                         </div>
                       </div>
                       <div className="rounded-lg bg-muted/60 p-2">
-                        <div className="text-muted-foreground">Loanable</div>
-                        <div className="font-semibold mt-0.5">
+                        <div className="text-[10px] font-medium uppercase text-muted-foreground">
+                          Loanable
+                        </div>
+                        <div className="font-semibold text-primary mt-0.5 truncate">
                           {formatCurrency(s.remainingLoanable, sym)}
                         </div>
                       </div>
                     </div>
                     <div className="flex items-center gap-2">
-                      <Progress value={s.loanUtilizationPct} />
-                      <span className="text-xs text-muted-foreground w-9 text-right">
+                      <Progress
+                        value={s.loanUtilizationPct}
+                        indicatorClassName={
+                          s.loanUtilizationPct >= 85
+                            ? "bg-rose-500"
+                            : s.loanUtilizationPct >= 60
+                            ? "bg-amber-500"
+                            : "bg-emerald-600"
+                        }
+                      />
+                      <span className="text-xs font-medium text-muted-foreground w-9 text-right tabular-nums">
                         {s.loanUtilizationPct}%
                       </span>
                     </div>

@@ -141,95 +141,110 @@ export function LoansView() {
     <div className="space-y-6">
       {/* Header */}
       <div className="flex flex-col gap-1">
-        <h1 className="text-2xl font-bold tracking-tight">
+        <h1 className="font-display text-2xl font-bold tracking-tight">
           Loans &amp; Approvals
         </h1>
         <p className="text-sm text-muted-foreground">
-          Review and approve member loan requests and repayments • Max loan is
-          capped at{" "}
+          Review loan requests and repayments • Max loan capped at{" "}
           <span className="font-semibold text-foreground">
             {Math.round(data.settings.maxLoanMultiplier * 100)}% of share
             capital
-          </span>{" "}
-          with flexible due dates per approved loan.
+          </span>
+          .
         </p>
       </div>
 
-      {/* Summary Strip */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-        <Card
-          className={`animate-card-enter hover:-translate-y-0.5 hover:shadow-md ${
-            stats.pendingLoansCount > 0 ? "border-amber-200 bg-amber-50/30" : ""
-          }`}
+      {/* Summary Strip (2-up compact on mobile, 3-up on sm+, tap-to-filter) */}
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4">
+        <button
+          type="button"
+          onClick={() => setSubTab("pending")}
           style={{ animationDelay: "40ms" }}
+          className={`group relative overflow-hidden rounded-2xl border text-left shadow-xs transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md active:scale-[0.99] cursor-pointer animate-card-enter focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+            stats.pendingLoansCount > 0
+              ? "border-amber-200 bg-gradient-to-br from-amber-50/70 to-card hover:border-amber-300"
+              : "border-border/80 bg-card hover:border-amber-200"
+          }`}
         >
-          <div className="p-5 flex items-start justify-between gap-3">
+          <div
+            className={`h-1 w-full bg-gradient-to-r ${
+              stats.pendingLoansCount > 0
+                ? "from-amber-400 to-orange-500"
+                : "from-slate-200 to-slate-300"
+            }`}
+          />
+          <div className="p-3.5 sm:p-5 flex items-start justify-between gap-2.5">
             <div className="space-y-1 min-w-0">
-              <div className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                Pending Approval
+              <div className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                Pending
               </div>
-              <div className="text-2xl font-bold tracking-tight text-amber-700 tabular-nums">
+              <div className="font-display text-lg sm:text-2xl font-bold tracking-tight text-amber-700 tabular-nums truncate">
                 {formatCurrency(stats.pendingLoansAmount, sym)}
               </div>
-              <div className="text-xs text-muted-foreground">
-                {stats.pendingLoansCount} request
-                {stats.pendingLoansCount === 1 ? "" : "s"} awaiting review
+              <div className="text-[11px] text-muted-foreground truncate">
+                {pendingCount} awaiting review
               </div>
             </div>
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-100/80 text-amber-700">
-              <Clock className="h-5 w-5" />
+            <div className="flex h-8 w-8 sm:h-10 sm:w-10 shrink-0 items-center justify-center rounded-xl bg-amber-100/80 text-amber-700 ring-1 ring-amber-200/70 transition-transform group-hover:scale-105">
+              <Clock className="h-4 w-4 sm:h-5 sm:w-5" />
             </div>
           </div>
-        </Card>
+        </button>
 
-        <Card
-          className="animate-card-enter hover:-translate-y-0.5 hover:shadow-md"
+        <button
+          type="button"
+          onClick={() => setSubTab("loans")}
           style={{ animationDelay: "90ms" }}
+          className="group relative overflow-hidden rounded-2xl border border-border/80 bg-card text-left shadow-xs transition-all duration-200 hover:-translate-y-0.5 hover:border-slate-300 hover:shadow-md active:scale-[0.99] cursor-pointer animate-card-enter focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
-          <div className="p-5 flex items-start justify-between gap-3">
+          <div className="h-1 w-full bg-gradient-to-r from-slate-500 to-slate-700" />
+          <div className="p-3.5 sm:p-5 flex items-start justify-between gap-2.5">
             <div className="space-y-1 min-w-0">
-              <div className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                Active Unpaid Loans
+              <div className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                Active Loans
               </div>
-              <div className="text-2xl font-bold tracking-tight text-foreground tabular-nums">
+              <div className="font-display text-lg sm:text-2xl font-bold tracking-tight text-foreground tabular-nums truncate">
                 {formatCurrency(stats.activeLoansOutstanding, sym)}
               </div>
-              <div className="text-xs text-muted-foreground tabular-nums">
-                of {formatCurrency(stats.totalLoansDisbursed, sym)} disbursed
+              <div className="text-[11px] text-muted-foreground tabular-nums truncate">
+                of {formatCurrency(stats.totalLoansDisbursed, sym)}
               </div>
             </div>
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-slate-700">
-              <HandCoins className="h-5 w-5" />
+            <div className="flex h-8 w-8 sm:h-10 sm:w-10 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-slate-700 ring-1 ring-slate-200/80 transition-transform group-hover:scale-105">
+              <HandCoins className="h-4 w-4 sm:h-5 sm:w-5" />
             </div>
           </div>
-        </Card>
+        </button>
 
-        <Card
-          className="animate-card-enter hover:-translate-y-0.5 hover:shadow-md"
+        <button
+          type="button"
+          onClick={() => setSubTab("repayments")}
           style={{ animationDelay: "140ms" }}
+          className="group col-span-2 sm:col-span-1 relative overflow-hidden rounded-2xl border border-border/80 bg-card text-left shadow-xs transition-all duration-200 hover:-translate-y-0.5 hover:border-emerald-200 hover:shadow-md active:scale-[0.99] cursor-pointer animate-card-enter focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
-          <div className="p-5 flex items-start justify-between gap-3">
+          <div className="h-1 w-full bg-gradient-to-r from-emerald-500 to-teal-600" />
+          <div className="p-3.5 sm:p-5 flex items-start justify-between gap-2.5">
             <div className="space-y-1 min-w-0">
-              <div className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+              <div className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
                 Repayments Collected
               </div>
-              <div className="text-2xl font-bold tracking-tight text-emerald-700 tabular-nums">
+              <div className="font-display text-xl sm:text-2xl font-bold tracking-tight text-emerald-700 tabular-nums truncate">
                 {formatCurrency(stats.totalRepayments, sym)}
               </div>
-              <div className="text-xs text-muted-foreground">
+              <div className="text-[11px] text-muted-foreground">
                 Total paid back to co-op
               </div>
             </div>
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600">
-              <CheckCircle2 className="h-5 w-5" />
+            <div className="flex h-8 w-8 sm:h-10 sm:w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600 ring-1 ring-emerald-100 transition-transform group-hover:scale-105">
+              <CheckCircle2 className="h-4 w-4 sm:h-5 sm:w-5" />
             </div>
           </div>
-        </Card>
+        </button>
       </div>
 
       {/* Tabs + Member Filter */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex flex-wrap gap-1.5 rounded-lg border bg-card p-1">
+        <div className="flex flex-wrap gap-1.5 rounded-xl border bg-card p-1">
           {(
             [
               { id: "pending", label: "Pending", count: pendingCount },
@@ -242,7 +257,7 @@ export function LoansView() {
               key={tab.id}
               type="button"
               onClick={() => setSubTab(tab.id)}
-              className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
+              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
                 subTab === tab.id
                   ? "bg-primary text-primary-foreground shadow-xs"
                   : "text-muted-foreground hover:bg-accent hover:text-foreground"
@@ -272,7 +287,7 @@ export function LoansView() {
             <option value="all">All Members</option>
             {data.members.map((m) => (
               <option key={m.id} value={m.id}>
-                {m.name} ({m.memberCode})
+                {m.name}
               </option>
             ))}
           </Select>
@@ -454,8 +469,6 @@ export function LoansView() {
                                             memberName:
                                               summary?.member.name ??
                                               "Unknown Member",
-                                            memberCode:
-                                              summary?.member.memberCode,
                                           });
                                         }
                                       }}
@@ -502,7 +515,13 @@ export function LoansView() {
                     <div
                       key={tx.id}
                       onClick={isLoan ? () => setSelectedLoan(tx) : undefined}
-                      className={`rounded-xl border border-border/80 bg-background/40 p-3.5 sm:p-4 space-y-2.5 transition-colors hover:bg-card ${
+                      className={`rounded-xl border border-border/80 bg-card/80 p-3.5 sm:p-4 space-y-2.5 shadow-[0_1px_2px_rgba(15,23,42,0.03)] transition-colors hover:bg-card ${
+                        tx.status === "pending"
+                          ? "border-l-[3px] border-l-amber-400"
+                          : tx.status === "rejected"
+                          ? "border-l-[3px] border-l-rose-400"
+                          : ""
+                      } ${
                         isLoan
                           ? "cursor-pointer hover:border-primary/40"
                           : ""
@@ -593,7 +612,6 @@ export function LoansView() {
                                   loan: tx,
                                   memberName:
                                     summary?.member.name ?? "Unknown Member",
-                                  memberCode: summary?.member.memberCode,
                                 });
                               }
                             }}
@@ -664,7 +682,6 @@ export function LoansView() {
           setApprovingLoan({
             loan,
             memberName: summary?.member.name ?? "Unknown Member",
-            memberCode: summary?.member.memberCode,
           });
         }}
         onRejectLoan={(loanId) => updateLoanStatus(loanId, "rejected")}

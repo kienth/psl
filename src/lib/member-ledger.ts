@@ -81,14 +81,13 @@ const LOAN_TX_PRIORITY: Record<string, number> = {
 export function buildMemberLedger(
   memberShares: ShareTransaction[],
   memberLoans: LoanTransaction[],
-  settings: CoopSettings,
-  dueDateLabelOverride?: string
+  settings: CoopSettings
 ): MemberLedgerData {
   const shareValue = settings.shareValue || 500;
   const interestRatePct = settings.monthlyInterestRate ?? 3;
   const adminFeeRatePct = settings.adminFeeRate ?? 1;
 
-  // Derive member's due date from their latest approved loan's dueDate or member's assigned due date
+  // Derive member's due date strictly from their latest approved loan's dueDate
   const latestApprovedLoanWithDue = [...memberLoans]
     .filter(
       (l) =>
@@ -98,8 +97,7 @@ export function buildMemberLedger(
     )
     .sort((a, b) => b.date.localeCompare(a.date))[0];
 
-  const rawDue =
-    latestApprovedLoanWithDue?.dueDate || dueDateLabelOverride?.trim() || "";
+  const rawDue = latestApprovedLoanWithDue?.dueDate?.trim() || "";
   const dueDateLabel = rawDue ? formatDueDate(rawDue) : "Per Approved Loan";
 
   // Confirmed shares only

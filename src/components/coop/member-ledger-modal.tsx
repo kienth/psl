@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { X, ChevronLeft, ChevronRight, Link2 } from "lucide-react";
 import {
@@ -34,22 +34,60 @@ export function MemberLedgerModal({
   onCopyPortalLink,
 }: MemberLedgerModalProps) {
   const [mounted, setMounted] = useState(false);
+  const [rendered, setRendered] = useState(Boolean(activeMember));
+  const [closing, setClosing] = useState(false);
+  const snapshotMemberRef = useRef<Member | null>(activeMember);
+
+  if (activeMember) {
+    snapshotMemberRef.current = activeMember;
+  }
+
   useEffect(() => setMounted(true), []);
 
-  const activeIndex = activeMember
-    ? members.findIndex((m) => m.id === activeMember.id)
+  useEffect(() => {
+    if (activeMember) {
+      setRendered(true);
+      setClosing(false);
+      return;
+    }
+
+    if (!rendered) return;
+
+    const reducedMotion =
+      typeof window !== "undefined" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+    if (reducedMotion) {
+      setRendered(false);
+      setClosing(false);
+      return;
+    }
+
+    setClosing(true);
+    const timer = window.setTimeout(() => {
+      setRendered(false);
+      setClosing(false);
+    }, 200);
+
+    return () => window.clearTimeout(timer);
+  }, [activeMember, rendered]);
+
+  const displayMember = activeMember ?? snapshotMemberRef.current;
+
+  const activeIndex = displayMember
+    ? members.findIndex((m) => m.id === displayMember.id)
     : -1;
   const hasPrev = activeIndex > 0;
   const hasNext = activeIndex >= 0 && activeIndex < members.length - 1;
 
   useEffect(() => {
-    if (!activeMember) return;
+    if (!rendered) return;
     const handleKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onSelectMember(null);
-      if (e.key === "ArrowLeft" && hasPrev) {
+      if (e.key === "Escape" && activeMember) onSelectMember(null);
+      if (e.key === "ArrowLeft" && activeMember && hasPrev) {
         onSelectMember(members[activeIndex - 1]);
       }
-      if (e.key === "ArrowRight" && hasNext) {
+      if (e.key === "ArrowRight" && activeMember && hasNext) {
         onSelectMember(members[activeIndex + 1]);
       }
     };
@@ -59,45 +97,52 @@ export function MemberLedgerModal({
       document.removeEventListener("keydown", handleKey);
       document.body.style.overflow = "";
     };
-  }, [activeMember, activeIndex, hasPrev, hasNext, members, onSelectMember]);
+  }, [rendered, activeMember, activeIndex, hasPrev, hasNext, members, onSelectMember]);
 
-  if (!activeMember || !mounted) return null;
+  if (!rendered || !displayMember || !mounted) return null;
 
-  const memberShares = shares.filter((s) => s.memberId === activeMember.id);
-  const memberLoans = loans.filter((l) => l.memberId === activeMember.id);
+  const memberShares = shares.filter((s) => s.memberId === displayMember.id);
+  const memberLoans = loans.filter((l) => l.memberId === displayMember.id);
 
   return createPortal(
     <div
-      className="fixed inset-0 z-50 flex items-end justify-center sm:items-center p-0 sm:p-4 lg:p-6"
+      className={`fixed inset-0 z-50 flex items-end justify-center sm:items-center p-0 sm:p-4 lg:p-6 ${
+        closing ? "pointer-events-none" : ""
+      }`}
       role="dialog"
       aria-modal="true"
     >
       {/* Backdrop */}
       <div
-        className="fixed inset-0 bg-slate-950/55 backdrop-blur-[3px] animate-overlay-in"
-        onClick={() => onSelectMember(null)}
+        className={`fixed inset-0 bg-slate-950/55 backdrop-blur-[3px] ${
+          closing ? "animate-overlay-out" : "animate-overlay-in"
+        }`}
+        onClick={() => {
+          if (!closing) onSelectMember(null);
+        }}
       />
 
       {/* Spacious Sheet Modal */}
-      <div className="relative z-10 flex h-[94vh] sm:h-[90vh] w-full max-w-[98vw] xl:max-w-7xl flex-col overflow-hidden rounded-t-2xl sm:rounded-2xl border border-border/90 bg-slate-50 shadow-2xl animate-dialog-in">
+      <div
+        className={`relative z-10 flex h-[94vh] sm:h-[90vh] w-full max-w-[98vw] xl:max-w-7xl flex-col overflow-hidden rounded-t-2xl sm:rounded-2xl border border-border/90 bg-slate-50 shadow-2xl will-change-transform ${
+          closing ? "animate-dialog-out" : "animate-dialog-in"
+        }`}
+      >
         {/* Sticky Top Header Bar */}
         <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b bg-card px-4 py-3 sm:px-6 print:hidden">
           <div className="flex items-center gap-3 min-w-0">
-            <MemberAvatar name={activeMember.name} className="h-10 w-10" />
+            <MemberAvatar name={displayMember.name} className="h-10 w-10" />
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
                 <h2 className="truncate text-base sm:text-lg font-bold tracking-tight text-foreground">
-                  {activeMember.name}
+                  {displayMember.name}
                 </h2>
-                <Badge variant="secondary" className="font-mono text-[11px]">
-                  {activeMember.memberCode}
-                </Badge>
                 <Badge
                   variant={
-                    activeMember.status === "active" ? "success" : "secondary"
+                    displayMember.status === "active" ? "success" : "secondary"
                   }
                 >
-                  {activeMember.status}
+                  {displayMember.status}
                 </Badge>
               </div>
               <p className="text-xs text-muted-foreground">
@@ -145,7 +190,7 @@ export function MemberLedgerModal({
                 type="button"
                 size="sm"
                 variant="outline"
-                onClick={() => onCopyPortalLink(activeMember)}
+                onClick={() => onCopyPortalLink(displayMember)}
                 className="hidden sm:inline-flex h-8 text-xs"
                 title="Copy member's standalone portal link"
               >
@@ -166,11 +211,11 @@ export function MemberLedgerModal({
 
         {/* Scrollable Ledger Canvas */}
         <div
-          key={activeMember.id}
-          className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-4 sm:p-6 animate-page-enter"
+          key={displayMember.id}
+          className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-4 pb-[calc(1.75rem+env(safe-area-inset-bottom))] sm:p-6 animate-page-enter"
         >
           <MemberLedgerSheet
-            member={activeMember}
+            member={displayMember}
             shares={memberShares}
             loans={memberLoans}
             settings={settings}

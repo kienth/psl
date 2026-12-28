@@ -15,13 +15,11 @@ export interface CoopSettings {
 
 export interface Member {
   id: string;
-  memberCode: string;
   name: string;
   email: string;
   phone: string;
   joinedDate: string; // YYYY-MM-DD
   status: MemberStatus;
-  loanDueLabel?: string; // e.g., "Every 30th of the Month" or YYYY-MM-DD
   isAdmin?: boolean; // Member also has unified Admin dashboard access
 }
 

@@ -167,13 +167,11 @@ function findMemberByEmail(email) {
   if (!normalized) return null;
   const members = readSheetObjects(SHEETS.MEMBERS, [
     "id",
-    "memberCode",
     "name",
     "email",
     "phone",
     "joinedDate",
     "status",
-    "loanDueLabel",
     "isAdmin",
   ]);
   for (var i = 0; i < members.length; i++) {
@@ -377,10 +375,14 @@ function saveAttachmentToDrive(body) {
     throw new Error("Missing base64Data for attachment upload.");
   }
   const mimeType = String(body.mimeType || "image/jpeg");
-  const memberCode = String(body.memberCode || "MEMBER").replace(/[^a-zA-Z0-9_-]/g, "");
+  const memberTag =
+    String(body.memberName || body.memberId || "MEMBER")
+      .trim()
+      .replace(/[^a-zA-Z0-9_-]+/g, "_")
+      .replace(/^_+|_+$/g, "") || "MEMBER";
   const rawName = String(body.fileName || "receipt.jpg").replace(/[^a-zA-Z0-9._-]/g, "_");
   const timestamp = Utilities.formatDate(new Date(), "Asia/Manila", "yyyyMMdd_HHmmss");
-  const finalName = memberCode + "_" + timestamp + "_" + rawName;
+  const finalName = memberTag + "_" + timestamp + "_" + rawName;
 
   const bytes = Utilities.base64Decode(base64Data);
   const blob = Utilities.newBlob(bytes, mimeType, finalName);
@@ -462,13 +464,11 @@ function readAllData() {
 
   const members = readSheetObjects(SHEETS.MEMBERS, [
     "id",
-    "memberCode",
     "name",
     "email",
     "phone",
     "joinedDate",
     "status",
-    "loanDueLabel",
     "isAdmin",
   ]).map(function (m) {
     m.isAdmin =
@@ -535,13 +535,11 @@ function writeAllData(payload) {
     SHEETS.MEMBERS,
     [
       "id",
-      "memberCode",
       "name",
       "email",
       "phone",
       "joinedDate",
       "status",
-      "loanDueLabel",
       "isAdmin",
     ],
     payload.members || []
@@ -713,7 +711,6 @@ function sendAdminRequestEmail(opts) {
   );
   const safeCoop = escapeHtml(coopName);
   const safeMember = escapeHtml(opts.memberName);
-  const safeCode = escapeHtml(opts.memberCode || "");
   const safeType = escapeHtml(opts.typeLabel);
   const safeAmount = escapeHtml(opts.amountLabel);
   const safeNotes = escapeHtml(opts.notes || "—");
@@ -782,7 +779,6 @@ function sendAdminRequestEmail(opts) {
     '<div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:12px;padding:16px;margin-bottom:14px;">' +
     '<div style="font-size:13px;color:#475569;margin-bottom:6px;"><strong>Member:</strong> ' +
     safeMember +
-    (safeCode ? " (" + safeCode + ")" : "") +
     "</div>" +
     '<div style="font-size:13px;color:#475569;margin-bottom:6px;"><strong>Amount:</strong> <span style="font-size:16px;font-weight:700;color:#0f172a;">' +
     safeAmount +
@@ -805,7 +801,6 @@ function sendAdminRequestEmail(opts) {
     "\n\n" +
     "Member: " +
     opts.memberName +
-    (opts.memberCode ? " (" + opts.memberCode + ")" : "") +
     "\nAmount: " +
     opts.amountLabel +
     "\nDate: " +
@@ -962,7 +957,6 @@ function sendDiffEmailNotifications(prevData, nextData, webAppUrl, frontendUrl) 
     const before = prevSharesById[id];
     const member = memberById[String(sh.memberId)] || {};
     const memberName = String(member.name || "Member");
-    const memberCode = String(member.memberCode || "");
     const memberEmail = String(member.email || "");
     const amountLabel =
       "+" +
@@ -986,7 +980,6 @@ function sendDiffEmailNotifications(prevData, nextData, webAppUrl, frontendUrl) 
         id: id,
         typeLabel: "Share Deposit Request",
         memberName: memberName,
-        memberCode: memberCode,
         amountLabel: amountLabel,
         date: String(sh.date || ""),
         notes: String(sh.notes || ""),
@@ -1034,7 +1027,6 @@ function sendDiffEmailNotifications(prevData, nextData, webAppUrl, frontendUrl) 
     const before = prevLoansById[id];
     const member = memberById[String(ln.memberId)] || {};
     const memberName = String(member.name || "Member");
-    const memberCode = String(member.memberCode || "");
     const memberEmail = String(member.email || "");
     const amountLabel = formatMoneyGas(ln.amount, sym);
 
@@ -1059,7 +1051,6 @@ function sendDiffEmailNotifications(prevData, nextData, webAppUrl, frontendUrl) 
         typeLabel:
           ln.type === "repayment" ? "Loan Repayment Proof" : "Loan Request",
         memberName: memberName,
-        memberCode: memberCode,
         amountLabel: amountLabel,
         date: String(ln.date || ""),
         notes: String(ln.purpose || ""),
@@ -1322,24 +1313,6 @@ function handleEmailActionGet(params) {
         );
       }
       loanTarget.dueDate = newDue;
-      if (member && member.id) {
-        member.loanDueLabel = newDue;
-        writeSheetObjects(
-          SHEETS.MEMBERS,
-          [
-            "id",
-            "memberCode",
-            "name",
-            "email",
-            "phone",
-            "joinedDate",
-            "status",
-            "loanDueLabel",
-            "isAdmin",
-          ],
-          data.members
-        );
-      }
       writeSheetObjects(
         SHEETS.LOANS,
         [
@@ -1427,24 +1400,6 @@ function handleEmailActionGet(params) {
           ? String(loanTarget.dueDate)
           : todayManilaYmd();
       loanTarget.dueDate = assignedDue;
-      if (member && member.id) {
-        member.loanDueLabel = assignedDue;
-        writeSheetObjects(
-          SHEETS.MEMBERS,
-          [
-            "id",
-            "memberCode",
-            "name",
-            "email",
-            "phone",
-            "joinedDate",
-            "status",
-            "loanDueLabel",
-            "isAdmin",
-          ],
-          data.members
-        );
-      }
     }
 
     writeSheetObjects(

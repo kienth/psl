@@ -368,21 +368,9 @@ export function CoopProvider({ children }: { children: React.ReactNode }) {
             : l
         );
 
-        const nextMembers =
-          status === "approved" &&
-          target?.type === "loan" &&
-          resolvedDue
-            ? prev.members.map((m) =>
-                m.id === target.memberId
-                  ? { ...m, loanDueLabel: resolvedDue }
-                  : m
-              )
-            : prev.members;
-
         return {
           ...prev,
           loans: nextLoans,
-          members: nextMembers,
         };
       });
       const label =
