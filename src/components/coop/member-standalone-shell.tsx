@@ -621,7 +621,7 @@ export function MemberStandaloneShell() {
   // --- Unified Member + Admin Portal (for Members assigned as Admin) ---
   if (isUnifiedAdmin && activeMember) {
     return (
-      <div className="min-h-screen bg-background text-foreground flex flex-col lg:flex-row">
+      <div className="min-h-[100dvh] bg-background text-foreground flex flex-col lg:flex-row">
         {/* Top Global Sync Progress Bar */}
         {syncing && (
           <div
@@ -915,10 +915,10 @@ export function MemberStandaloneShell() {
         </header>
 
         {/* Unified Main Content */}
-        <main className="flex-1 min-w-0 lg:pl-56 xl:pl-64 pb-24 lg:pb-10">
+        <main className="flex-1 min-w-0 flex flex-col lg:pl-56 xl:pl-64 pb-24 lg:pb-10">
           <div
             key={activeTab}
-            className="mx-auto max-w-7xl px-3.5 py-5 sm:px-5 lg:px-6 xl:px-8 lg:py-7 animate-page-enter"
+            className="mx-auto flex w-full max-w-7xl flex-1 flex-col px-3.5 py-5 sm:px-5 lg:px-6 xl:px-8 lg:py-7 animate-page-enter"
           >
             {activeTab === "my_portal" && (
               <MemberPortalView
@@ -958,7 +958,7 @@ export function MemberStandaloneShell() {
 
   // --- Standard Member-Only Standalone Portal ---
   return (
-    <div className="min-h-screen bg-background text-foreground flex flex-col">
+    <div className="min-h-[100dvh] bg-background text-foreground flex flex-col">
       {/* Top Global Sync Progress Bar */}
       {syncing && (
         <div
@@ -1045,10 +1045,10 @@ export function MemberStandaloneShell() {
       </header>
 
       {/* Main Content */}
-      <main className={`flex-1 ${activeMember ? "pb-24 lg:pb-12" : "pb-12"}`}>
+      <main className={`flex-1 flex flex-col ${activeMember ? "pb-24 lg:pb-12" : "pb-12"}`}>
         <div
           key={selectedMemberId || "login"}
-          className="mx-auto max-w-5xl px-3.5 py-6 sm:px-6 sm:py-8 space-y-5 animate-page-enter"
+          className="mx-auto flex w-full max-w-5xl flex-1 flex-col px-3.5 py-6 sm:px-6 sm:py-8 gap-5 animate-page-enter"
         >
           <div className={historyTab === "dashboard" ? "" : "hidden lg:block"}>
             <InstallAppControl

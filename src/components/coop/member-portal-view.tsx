@@ -1093,7 +1093,7 @@ export function MemberPortalView({
   const activeRequestMeta = REQUEST_KIND_META[reqKind];
 
   return (
-    <div className="space-y-4 sm:space-y-6 animate-page-enter">
+    <div className="flex flex-1 flex-col gap-4 sm:gap-6 animate-page-enter">
       {/* Primary Member Card & Personal Stat Cards: always shown on desktop (lg+); Dashboard tab only on mobile */}
       <div
         className={
@@ -1375,10 +1375,10 @@ export function MemberPortalView({
       </div>
 
       {/* Pending / Category List Card */}
-      <div data-tour="history-section">
+      <div data-tour="history-section" className="flex flex-1 flex-col">
       <Card
         key={historyTab}
-        className={`animate-card-enter overflow-hidden ${
+        className={`flex flex-1 flex-col animate-card-enter overflow-hidden ${
           isDashboardTab && pendingReqCount > 0 ? "border-amber-200/90" : ""
         }`}
       >
@@ -1685,9 +1685,10 @@ export function MemberPortalView({
           )}
         </div>
 
-        <div className="p-0 sm:p-5">
+        <div className="flex flex-1 flex-col p-0 sm:p-5">
           {filteredHistory.length === 0 ? (
             <EmptyState
+              className="flex-1 min-h-[240px]"
               icon={
                 !isDashboardTab && tabHistory.length > 0
                   ? Search

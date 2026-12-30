@@ -184,7 +184,7 @@ export function AppShell() {
   const hasSheet = Boolean(data.settings.appsScriptUrl);
 
   return (
-    <div className="min-h-screen bg-background text-foreground flex flex-col lg:flex-row">
+    <div className="min-h-[100dvh] bg-background text-foreground flex flex-col lg:flex-row">
       {/* Top Global Sync Progress Bar */}
       {syncing && (
         <div
@@ -450,10 +450,10 @@ export function AppShell() {
       </header>
 
       {/* Main Content with Page Transition */}
-      <main className="flex-1 min-w-0 lg:pl-56 xl:pl-64 pb-24 lg:pb-10">
+      <main className="flex-1 min-w-0 flex flex-col lg:pl-56 xl:pl-64 pb-24 lg:pb-10">
         <div
           key={activeTab}
-          className="mx-auto max-w-7xl px-3.5 py-5 sm:px-5 lg:px-6 xl:px-8 lg:py-7 animate-page-enter"
+          className="mx-auto flex w-full max-w-7xl flex-1 flex-col px-3.5 py-5 sm:px-5 lg:px-6 xl:px-8 lg:py-7 animate-page-enter"
         >
           {activeTab === "dashboard" && (
             <DashboardView onNavigate={setActiveTab} />

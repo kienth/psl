@@ -88,7 +88,7 @@ export function SharesView() {
   );
 
   return (
-    <div className="space-y-6">
+    <div className="flex flex-1 flex-col gap-6">
       {/* Header */}
       <div className="flex flex-col gap-1">
         <h1 className="font-display text-2xl font-bold tracking-tight">
@@ -239,10 +239,11 @@ export function SharesView() {
       </div>
 
       {/* Transactions */}
-      <Card className="animate-card-enter overflow-hidden">
-        <div className="p-0 sm:p-5">
+      <Card className="flex flex-1 flex-col animate-card-enter overflow-hidden">
+        <div className="flex flex-1 flex-col p-0 sm:p-5">
           {filtered.length === 0 ? (
             <EmptyState
+              className="flex-1 min-h-[240px]"
               icon={Coins}
               title={
                 subTab === "pending"
