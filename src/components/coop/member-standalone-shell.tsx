@@ -927,6 +927,7 @@ export function MemberStandaloneShell() {
                 memberOnly
                 historyTab={historyTab}
                 onHistoryTabChange={setHistoryTab}
+                suppressMonthlyPrompt={tourOpen}
               />
             )}
             {activeTab === "dashboard" && (
@@ -1061,6 +1062,7 @@ export function MemberStandaloneShell() {
             memberOnly
             historyTab={historyTab}
             onHistoryTabChange={setHistoryTab}
+            suppressMonthlyPrompt={tourOpen}
           />
         </div>
       </main>

@@ -70,6 +70,7 @@ import {
   ReceiptDialog,
 } from "@/components/coop/receipt-dialog";
 import { LoanDetailsDialog } from "@/components/coop/loan-details-dialog";
+import { PrivacyTermsDialog } from "@/components/coop/privacy-terms-dialog";
 import {
   Table,
   TableBody,
@@ -140,6 +141,7 @@ interface MemberPortalViewProps {
   memberOnly?: boolean;
   historyTab?: MemberHistoryTab;
   onHistoryTabChange?: (tab: MemberHistoryTab) => void;
+  suppressMonthlyPrompt?: boolean;
 }
 
 export function MemberPortalView({
@@ -149,12 +151,15 @@ export function MemberPortalView({
   memberOnly = false,
   historyTab: controlledHistoryTab,
   onHistoryTabChange,
+  suppressMonthlyPrompt = false,
 }: MemberPortalViewProps) {
   const {
     data,
     dataSource,
+    syncing,
     memberSummaries,
     stats,
+    updateMember,
     addShareTx,
     addLoanTx,
     applySyncedData,
@@ -239,6 +244,15 @@ export function MemberPortalView({
     null
   );
 
+  // Monthly shares setup prompt (when member.monthlyShares is 0 or unset)
+  const [monthlyPromptOpen, setMonthlyPromptOpen] = useState(false);
+  const [dismissedPromptMemberId, setDismissedPromptMemberId] = useState<
+    string | null
+  >(null);
+  const [monthlySharesDraft, setMonthlySharesDraft] = useState("1");
+  const [monthlyPromptError, setMonthlyPromptError] = useState("");
+  const [privacyOpen, setPrivacyOpen] = useState(false);
+
   // Per-tab inline filter & search (for Shares, Loans, Repayments)
   const [statusFilter, setStatusFilter] = useState<
     "all" | "confirmed" | "pending" | "rejected"
@@ -254,6 +268,74 @@ export function MemberPortalView({
     () => memberSummaries.find((s) => s.member.id === selectedMemberId) ?? null,
     [memberSummaries, selectedMemberId]
   );
+
+  const needsMonthlyShares = Boolean(
+    summary && (!summary.member.monthlyShares || summary.member.monthlyShares <= 0)
+  );
+
+  useEffect(() => {
+    if (!summary || !needsMonthlyShares) {
+      setMonthlyPromptOpen(false);
+      return;
+    }
+    if (syncing || suppressMonthlyPrompt) return;
+    if (dismissedPromptMemberId === summary.member.id) return;
+
+    const timer = window.setTimeout(() => {
+      setMonthlySharesDraft("1");
+      setMonthlyPromptError("");
+      setMonthlyPromptOpen(true);
+    }, 650);
+
+    return () => window.clearTimeout(timer);
+  }, [
+    summary,
+    needsMonthlyShares,
+    syncing,
+    suppressMonthlyPrompt,
+    dismissedPromptMemberId,
+  ]);
+
+  const handleOpenMonthlyPrompt = () => {
+    setMonthlySharesDraft(
+      summary?.member.monthlyShares && summary.member.monthlyShares > 0
+        ? String(summary.member.monthlyShares)
+        : "1"
+    );
+    setMonthlyPromptError("");
+    setMonthlyPromptOpen(true);
+  };
+
+  const handleCloseMonthlyPrompt = (open: boolean) => {
+    setMonthlyPromptOpen(open);
+    if (!open && summary) {
+      setDismissedPromptMemberId(summary.member.id);
+    }
+  };
+
+  const handleSaveMonthlyShares = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!summary) return;
+    const count = Math.floor(Number(monthlySharesDraft));
+    if (!Number.isFinite(count) || count < 1) {
+      setMonthlyPromptError("Please enter at least 1 share per month.");
+      return;
+    }
+    const yearlyTotal = count * shareValue * 12;
+    updateMember(
+      {
+        ...summary.member,
+        monthlyShares: count,
+      },
+      0,
+      `Monthly commitment set to ${count} share(s)/mo (${formatCurrency(
+        yearlyTotal,
+        sym
+      )}/yr)`
+    );
+    setMonthlyPromptOpen(false);
+    setDismissedPromptMemberId(null);
+  };
 
   const memberShares = useMemo(() => {
     if (!selectedMemberId) return [];
@@ -964,6 +1046,26 @@ export function MemberPortalView({
           )}
         </Card>
 
+        {/* Privacy Assurance & Terms Link on Login Screen */}
+        <div className="relative rounded-2xl border border-emerald-200/80 bg-emerald-50/50 px-4 py-3 text-center space-y-1.5">
+          <div className="inline-flex items-center justify-center gap-1.5 text-xs font-semibold text-emerald-900">
+            <ShieldCheck className="h-3.5 w-3.5 text-emerald-600 shrink-0" />
+            <span>Your Device &amp; Privacy Are Safe</span>
+          </div>
+          <p className="text-[11px] leading-relaxed text-muted-foreground">
+            This app only handles your cooperative records. It cannot spy on
+            you or access private files, contacts, messages, or location on your
+            device.{" "}
+            <button
+              type="button"
+              onClick={() => setPrivacyOpen(true)}
+              className="font-semibold text-primary underline underline-offset-2 hover:text-primary/80 cursor-pointer"
+            >
+              Read Privacy Notice &amp; Terms
+            </button>
+          </p>
+        </div>
+
         {!memberOnly && onSwitchToAdmin && (
           <div className="text-center">
             <Button variant="ghost" size="sm" onClick={onSwitchToAdmin}>
@@ -971,6 +1073,12 @@ export function MemberPortalView({
             </Button>
           </div>
         )}
+
+        <PrivacyTermsDialog
+          open={privacyOpen}
+          onOpenChange={setPrivacyOpen}
+          coopName={data.settings.coopName}
+        />
       </div>
     );
   }
@@ -1075,6 +1183,37 @@ export function MemberPortalView({
             </div>
           </div>
         </div>
+
+        {/* Monthly Share Target Setup Banner (shown when monthlyShares is 0 / unset) */}
+        {needsMonthlyShares && (
+          <div className="flex flex-col gap-3 rounded-2xl border border-teal-200/90 bg-gradient-to-r from-teal-50/90 via-emerald-50/60 to-card p-3.5 sm:flex-row sm:items-center sm:justify-between sm:p-4 shadow-xs animate-card-enter">
+            <div className="flex items-start gap-3 min-w-0">
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-teal-600 text-white shadow-xs">
+                <Coins className="h-4.5 w-4.5" />
+              </div>
+              <div className="min-w-0">
+                <div className="text-sm font-semibold text-foreground">
+                  Set your monthly share target
+                </div>
+                <p className="mt-0.5 text-xs text-muted-foreground leading-relaxed">
+                  1 share ={" "}
+                  <span className="font-semibold text-foreground">
+                    {formatCurrency(shareValue, sym)}
+                    {sym === "₱" ? ` (${shareValue.toLocaleString()} pesos)` : ""}
+                  </span>
+                  . Let us know how many shares you plan to submit each month.
+                </p>
+              </div>
+            </div>
+            <Button
+              size="sm"
+              onClick={handleOpenMonthlyPrompt}
+              className="w-full sm:w-auto shrink-0"
+            >
+              Set Monthly Shares
+            </Button>
+          </div>
+        )}
 
         {/* Personal Stat Cards (2-up compact grid on mobile, 3-up on sm+) */}
         <div
@@ -2065,11 +2204,135 @@ export function MemberPortalView({
         </form>
       </Dialog>
 
+      {/* Monthly Shares Setup Prompt (auto-opens when monthlyShares is 0 or unset) */}
+      <Dialog
+        open={monthlyPromptOpen}
+        onOpenChange={handleCloseMonthlyPrompt}
+        title="How many shares per month?"
+        description={`Choose how many shares you plan to submit every month. 1 share = ${formatCurrency(
+          shareValue,
+          sym
+        )}${sym === "₱" ? ` (${shareValue.toLocaleString()} pesos)` : ""}.`}
+      >
+        {(() => {
+          const previewShares = Math.max(
+            0,
+            Math.floor(Number(monthlySharesDraft) || 0)
+          );
+          const monthlyTotal = previewShares * shareValue;
+          const yearlyShares = previewShares * 12;
+          const yearlyTotal = monthlyTotal * 12;
+
+          return (
+            <form onSubmit={handleSaveMonthlyShares} className="space-y-4">
+              {monthlyPromptError && (
+                <div className="flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs font-medium text-rose-700">
+                  <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
+                  <span>{monthlyPromptError}</span>
+                </div>
+              )}
+
+              {/* Custom share count input */}
+              <div className="space-y-1.5">
+                <Label htmlFor="monthly-shares-prompt-input">
+                  Shares per Month
+                </Label>
+                <div className="relative">
+                  <Coins className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                  <Input
+                    id="monthly-shares-prompt-input"
+                    type="number"
+                    min={1}
+                    step={1}
+                    value={monthlySharesDraft}
+                    onChange={(e) => {
+                      setMonthlySharesDraft(e.target.value);
+                      setMonthlyPromptError("");
+                    }}
+                    placeholder="Enter number of shares"
+                    className="pl-9 tabular-nums"
+                    required
+                  />
+                </div>
+                <p className="text-[11px] text-muted-foreground">
+                  1 share ={" "}
+                  <span className="font-semibold text-foreground">
+                    {formatCurrency(shareValue, sym)}
+                    {sym === "₱"
+                      ? ` (${shareValue.toLocaleString()} pesos)`
+                      : ""}
+                  </span>
+                </p>
+              </div>
+
+              {/* Live Monthly & End-of-Year Summary */}
+              <div className="rounded-xl border border-emerald-200/80 bg-gradient-to-br from-teal-50/70 via-emerald-50/50 to-card p-3.5 space-y-2.5 tabular-nums">
+                <div className="flex items-center justify-between text-xs">
+                  <span className="text-muted-foreground">
+                    Monthly contribution ({previewShares}{" "}
+                    {previewShares === 1 ? "share" : "shares"} ×{" "}
+                    {formatCurrency(shareValue, sym)})
+                  </span>
+                  <span className="font-bold text-foreground">
+                    {formatCurrency(monthlyTotal, sym)} / mo
+                  </span>
+                </div>
+                <div className="border-t border-emerald-200/70 pt-2.5 flex items-center justify-between gap-3">
+                  <div>
+                    <div className="text-xs font-semibold text-emerald-950">
+                      Expected Total at End of Year
+                    </div>
+                    <div className="text-[11px] text-emerald-800/80">
+                      {yearlyShares.toLocaleString()} total shares over 12
+                      months
+                    </div>
+                  </div>
+                  <div className="font-display text-lg sm:text-xl font-bold text-emerald-700">
+                    {formatCurrency(yearlyTotal, sym)}
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex justify-end gap-2 pt-1">
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => handleCloseMonthlyPrompt(false)}
+                >
+                  Later
+                </Button>
+                <Button type="submit" disabled={previewShares < 1}>
+                  Save Monthly Shares
+                </Button>
+              </div>
+            </form>
+          );
+        })()}
+      </Dialog>
+
       {/* Attachment Viewer Dialog */}
       <ReceiptDialog
         attachment={viewingAttachment}
         onClose={() => setViewingAttachment(null)}
       />
+
+      {/* Member Privacy & Terms Footer */}
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border/70 bg-muted/25 px-3.5 py-2.5 text-[11px] text-muted-foreground">
+        <span className="inline-flex items-center gap-1.5">
+          <ShieldCheck className="h-3.5 w-3.5 text-emerald-600 shrink-0" />
+          <span>
+            No device tracking or spying — only your cooperative records are
+            used.
+          </span>
+        </span>
+        <button
+          type="button"
+          onClick={() => setPrivacyOpen(true)}
+          className="font-semibold text-primary hover:underline cursor-pointer shrink-0"
+        >
+          Privacy Notice &amp; Terms
+        </button>
+      </div>
 
       {/* Read-Only Loan Breakdown Dialog for Members */}
       <LoanDetailsDialog
@@ -2080,6 +2343,12 @@ export function MemberPortalView({
         settings={data.settings}
         onClose={() => setSelectedLoan(null)}
         onViewReceipt={(att) => setViewingAttachment(att)}
+      />
+
+      <PrivacyTermsDialog
+        open={privacyOpen}
+        onOpenChange={setPrivacyOpen}
+        coopName={data.settings.coopName}
       />
     </div>
   );

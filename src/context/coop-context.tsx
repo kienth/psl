@@ -53,7 +53,11 @@ interface CoopContextValue {
 
   // Members CRUD
   addMember: (member: Omit<Member, "id">, initialShares?: number) => void;
-  updateMember: (member: Member, shareDelta?: number) => void;
+  updateMember: (
+    member: Member,
+    shareDelta?: number,
+    toastMessage?: string
+  ) => void;
   deleteMember: (id: string) => void;
 
   // Shares CRUD
@@ -199,7 +203,7 @@ export function CoopProvider({ children }: { children: React.ReactNode }) {
   );
 
   const updateMember = useCallback(
-    (member: Member, shareDelta = 0) => {
+    (member: Member, shareDelta = 0, toastMessage?: string) => {
       const delta = Math.trunc(shareDelta || 0);
       mutateData((prev) => {
         const nextShares =
@@ -225,9 +229,10 @@ export function CoopProvider({ children }: { children: React.ReactNode }) {
         };
       });
       notify(
-        delta !== 0
-          ? `Updated ${member.name} (${delta > 0 ? "+" : ""}${delta} shares)`
-          : `Updated member ${member.name}`,
+        toastMessage ??
+          (delta !== 0
+            ? `Updated ${member.name} (${delta > 0 ? "+" : ""}${delta} shares)`
+            : `Updated member ${member.name}`),
         "success"
       );
     },
