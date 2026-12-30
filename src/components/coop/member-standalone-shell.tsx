@@ -401,42 +401,42 @@ export function MemberStandaloneShell() {
             }}
           />
           <div
-            className={`relative z-10 w-full max-w-xl max-h-[85vh] overflow-y-auto overscroll-contain rounded-t-2xl border-t border-x border-border/90 bg-card px-4 pt-3 pb-[calc(6rem+env(safe-area-inset-bottom))] shadow-2xl will-change-transform ${adminSheetClosing ? "animate-sheet-down" : "animate-sheet-up"
+            className={`relative z-10 flex w-full max-w-xl flex-col max-h-[85dvh] overflow-hidden rounded-t-2xl border-t border-x border-border/90 bg-card shadow-2xl will-change-transform ${adminSheetClosing ? "animate-sheet-down" : "animate-sheet-up"
               }`}
           >
-            {/* Drag handle */}
-            <div
-              className="mx-auto mb-3 h-1.5 w-10 rounded-full bg-slate-300/80"
-              aria-hidden="true"
-            />
-
-            {/* Header */}
-            <div className="flex items-center justify-between gap-3 pb-3 border-b border-border/70">
-              <div className="flex items-center gap-2.5 min-w-0">
-                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
-                  <ShieldCheck className="h-5 w-5" />
+            {/* Pinned Drag Handle & Header */}
+            <div className="shrink-0 border-b border-border/70 px-4 pt-3 pb-3">
+              <div
+                className="mx-auto mb-2.5 h-1.5 w-10 rounded-full bg-slate-300/80"
+                aria-hidden="true"
+              />
+              <div className="flex items-center justify-between gap-3">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+                    <ShieldCheck className="h-5 w-5" />
+                  </div>
+                  <div className="min-w-0">
+                    <h2 className="font-display text-base font-bold leading-tight text-foreground truncate">
+                      Admin Access
+                    </h2>
+                    <p className="text-xs text-muted-foreground truncate">
+                      Manage cooperative pages &amp; approvals
+                    </p>
+                  </div>
                 </div>
-                <div className="min-w-0">
-                  <h2 className="font-display text-base font-bold leading-tight text-foreground">
-                    Admin Access
-                  </h2>
-                  <p className="text-xs text-muted-foreground">
-                    Manage cooperative pages &amp; approvals
-                  </p>
-                </div>
+                <button
+                  type="button"
+                  onClick={() => setAdminSheetOpen(false)}
+                  className="shrink-0 rounded-lg p-1.5 text-muted-foreground hover:bg-accent hover:text-foreground transition-colors cursor-pointer active:scale-95"
+                  aria-label="Close admin menu"
+                >
+                  <X className="h-4 w-4" />
+                </button>
               </div>
-              <button
-                type="button"
-                onClick={() => setAdminSheetOpen(false)}
-                className="shrink-0 rounded-lg p-1.5 text-muted-foreground hover:bg-accent hover:text-foreground transition-colors cursor-pointer active:scale-95"
-                aria-label="Close admin menu"
-              >
-                <X className="h-4 w-4" />
-              </button>
             </div>
 
-            {/* Admin Pages List */}
-            <div className="mt-3 space-y-1.5">
+            {/* Scrollable Admin Pages List */}
+            <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-contain px-4 pt-3 pb-[calc(6rem+env(safe-area-inset-bottom))] space-y-1.5">
               {adminNavItems.map((item) => {
                 const Icon = item.icon;
                 const active = activeTab === item.id;

@@ -976,15 +976,16 @@ export function MembersView() {
             </span>
           </label>
 
-          <div className="flex justify-end gap-2 pt-2">
+          <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end pt-2">
             <Button
               type="button"
               variant="outline"
               onClick={() => setDialogOpen(false)}
+              className="w-full sm:w-auto"
             >
               Cancel
             </Button>
-            <Button type="submit">
+            <Button type="submit" className="w-full sm:w-auto">
               {editing ? "Save Changes" : "Add Member"}
             </Button>
           </div>

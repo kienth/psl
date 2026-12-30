@@ -60,10 +60,12 @@
   html {
     scroll-behavior: smooth;
     -webkit-tap-highlight-color: transparent;
+    overflow-x: clip;
   }
 
   body {
     @apply bg-background text-foreground antialiased selection:bg-primary/15 selection:text-primary;
+    overflow-x: clip;
     font-feature-settings: "rlig" 1, "calt" 1, "cv02" 1, "cv03" 1;
     background-image: radial-gradient(
       ellipse 80% 50% at 50% -15%,

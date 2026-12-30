@@ -89,7 +89,7 @@ export function ApproveLoanDialog({
               </div>
             </div>
             {target.loan.purpose && (
-              <p className="text-xs text-muted-foreground border-t border-border/60 pt-2">
+              <p className="text-xs text-muted-foreground border-t border-border/60 pt-2 break-words">
                 {target.loan.purpose}
               </p>
             )}
@@ -126,11 +126,20 @@ export function ApproveLoanDialog({
             </div>
           </div>
 
-          <div className="flex justify-end gap-2 pt-2">
-            <Button type="button" variant="outline" onClick={onClose}>
+          <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end pt-2">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={onClose}
+              className="w-full sm:w-auto"
+            >
               Cancel
             </Button>
-            <Button type="submit" variant="success">
+            <Button
+              type="submit"
+              variant="success"
+              className="w-full sm:w-auto"
+            >
               <Check className="h-4 w-4" /> Approve Loan
             </Button>
           </div>

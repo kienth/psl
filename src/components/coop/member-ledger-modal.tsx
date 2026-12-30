@@ -106,7 +106,7 @@ export function MemberLedgerModal({
 
   return createPortal(
     <div
-      className={`fixed inset-0 z-50 flex items-end justify-center sm:items-center p-0 sm:p-4 lg:p-6 ${
+      className={`fixed inset-0 z-50 flex items-end justify-center sm:items-center p-0 sm:p-4 lg:p-6 overflow-hidden ${
         closing ? "pointer-events-none" : ""
       }`}
       role="dialog"
@@ -124,34 +124,35 @@ export function MemberLedgerModal({
 
       {/* Spacious Sheet Modal */}
       <div
-        className={`relative z-10 flex h-[94vh] sm:h-[90vh] w-full max-w-[98vw] xl:max-w-7xl flex-col overflow-hidden rounded-t-2xl sm:rounded-2xl border border-border/90 bg-slate-50 shadow-2xl will-change-transform ${
+        className={`relative z-10 flex h-[94dvh] sm:h-[90dvh] w-full max-w-full sm:max-w-[96vw] xl:max-w-7xl flex-col overflow-hidden rounded-t-2xl sm:rounded-2xl border border-border/90 bg-slate-50 shadow-2xl will-change-transform ${
           closing ? "animate-dialog-out" : "animate-dialog-in"
         }`}
       >
         {/* Sticky Top Header Bar */}
-        <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b bg-card px-4 py-3 sm:px-6 print:hidden">
-          <div className="flex items-center gap-3 min-w-0">
-            <MemberAvatar name={displayMember.name} className="h-10 w-10" />
-            <div className="min-w-0">
-              <div className="flex flex-wrap items-center gap-2">
-                <h2 className="truncate text-base sm:text-lg font-bold tracking-tight text-foreground">
+        <div className="flex shrink-0 items-center justify-between gap-2.5 border-b bg-card px-3.5 py-3 sm:px-6 print:hidden">
+          <div className="flex items-center gap-2.5 sm:gap-3 min-w-0 flex-1">
+            <MemberAvatar name={displayMember.name} className="h-9 w-9 sm:h-10 sm:w-10 shrink-0" />
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
+                <h2 className="truncate text-sm sm:text-lg font-bold tracking-tight text-foreground">
                   {displayMember.name}
                 </h2>
                 <Badge
                   variant={
                     displayMember.status === "active" ? "success" : "secondary"
                   }
+                  className="shrink-0 hidden xs:inline-flex sm:inline-flex"
                 >
                   {displayMember.status}
                 </Badge>
               </div>
-              <p className="text-xs text-muted-foreground">
-                Member Ledger Sheet • FY {settings.fiscalYear}
+              <p className="truncate text-[11px] sm:text-xs text-muted-foreground">
+                Member Ledger • FY {settings.fiscalYear}
               </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
             {/* Prev / Next Member Switcher */}
             {members.length > 1 && (
               <div className="inline-flex items-center rounded-lg border bg-muted/40 p-0.5">
@@ -167,8 +168,8 @@ export function MemberLedgerModal({
                 >
                   <ChevronLeft className="h-4 w-4" />
                 </button>
-                <span className="px-2 text-xs font-medium tabular-nums text-muted-foreground">
-                  {activeIndex + 1} / {members.length}
+                <span className="px-1.5 sm:px-2 text-[11px] sm:text-xs font-medium tabular-nums text-muted-foreground whitespace-nowrap">
+                  {activeIndex + 1}/{members.length}
                 </span>
                 <button
                   type="button"
@@ -201,7 +202,7 @@ export function MemberLedgerModal({
             <button
               type="button"
               onClick={() => onSelectMember(null)}
-              className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-transparent text-muted-foreground hover:border-border hover:bg-accent hover:text-foreground transition-colors cursor-pointer"
+              className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-transparent text-muted-foreground hover:border-border hover:bg-accent hover:text-foreground transition-colors cursor-pointer"
               aria-label="Close ledger sheet"
             >
               <X className="h-4 w-4" />
@@ -212,7 +213,7 @@ export function MemberLedgerModal({
         {/* Scrollable Ledger Canvas */}
         <div
           key={displayMember.id}
-          className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-4 pb-[calc(1.75rem+env(safe-area-inset-bottom))] sm:p-6 animate-page-enter"
+          className="flex-1 min-h-0 min-w-0 overflow-y-auto overflow-x-hidden overscroll-contain p-3.5 pb-[calc(1.75rem+env(safe-area-inset-bottom))] sm:p-6 animate-page-enter"
         >
           <MemberLedgerSheet
             member={displayMember}

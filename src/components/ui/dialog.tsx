@@ -31,7 +31,7 @@ export function Dialog({
   const [isDragging, setIsDragging] = React.useState(false);
 
   const dragStartYRef = React.useRef<number | null>(null);
-  const panelRef = React.useRef<HTMLDivElement | null>(null);
+  const bodyRef = React.useRef<HTMLDivElement | null>(null);
 
   // Preserve last open content during the closing animation so nullable-target modals
   // (e.g. `{target && <form>...</form>}`) stay intact while sliding/fading out.
@@ -86,12 +86,12 @@ export function Dialog({
     };
   }, [rendered, open, onOpenChange]);
 
-  // Mobile sheet swipe-down-to-dismiss on the drag handle / header area
+  // Mobile sheet swipe-down-to-dismiss on the drag handle / sticky header area
   const handleTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
     if (typeof window !== "undefined" && window.innerWidth >= 640) return;
     const target = e.target as HTMLElement | null;
     if (target?.closest("button, a, input, textarea, select")) return;
-    if ((panelRef.current?.scrollTop ?? 0) > 2) return;
+    if ((bodyRef.current?.scrollTop ?? 0) > 2) return;
     dragStartYRef.current = e.touches[0]?.clientY ?? null;
   };
 
@@ -130,7 +130,7 @@ export function Dialog({
   return createPortal(
     <div
       className={cn(
-        "fixed inset-0 z-50 flex items-end justify-center sm:items-center p-0 sm:p-4",
+        "fixed inset-0 z-50 flex items-end justify-center sm:items-center p-0 sm:p-4 overflow-hidden",
         closing && "pointer-events-none"
       )}
       role="dialog"
@@ -146,7 +146,6 @@ export function Dialog({
         }}
       />
       <div
-        ref={panelRef}
         style={
           dragOffsetY > 0
             ? {
@@ -158,29 +157,29 @@ export function Dialog({
             : undefined
         }
         className={cn(
-          "relative z-10 w-full max-h-[92vh] overflow-y-auto overscroll-contain rounded-t-2xl sm:rounded-2xl border border-border/90 bg-card p-5 pb-[calc(1.75rem+env(safe-area-inset-bottom))] sm:p-6 sm:pb-7 shadow-2xl sm:max-w-lg will-change-transform",
+          "relative z-10 flex w-full max-w-full flex-col max-h-[92dvh] sm:max-h-[90dvh] overflow-hidden rounded-t-2xl sm:rounded-2xl border border-border/90 bg-card shadow-2xl sm:max-w-lg will-change-transform",
           closing ? "animate-dialog-out" : "animate-dialog-in",
           className
         )}
       >
-        {/* Mobile sheet drag handle + swipe-down header */}
+        {/* Pinned Mobile Drag Handle & Dialog Header */}
         <div
           onTouchStart={handleTouchStart}
           onTouchMove={handleTouchMove}
           onTouchEnd={handleTouchEnd}
-          className="touch-none sm:touch-auto"
+          className="shrink-0 touch-none sm:touch-auto border-b border-border/60 bg-card px-4 pt-3 pb-3 sm:px-6 sm:pt-5 sm:pb-4"
         >
           <div
-            className="mx-auto mb-3.5 h-1.5 w-10 rounded-full bg-slate-300/80 sm:hidden"
+            className="mx-auto mb-2.5 h-1.5 w-10 rounded-full bg-slate-300/80 sm:hidden"
             aria-hidden="true"
           />
-          <div className="flex items-start justify-between gap-4 mb-4">
-            <div className="min-w-0">
-              <h2 className="text-lg font-bold leading-tight tracking-tight text-foreground">
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0 flex-1">
+              <h2 className="text-base sm:text-lg font-bold leading-snug tracking-tight text-foreground break-words">
                 {activeTitle}
               </h2>
               {activeDescription && (
-                <p className="mt-1 text-sm text-muted-foreground">
+                <p className="mt-1 text-xs sm:text-sm text-muted-foreground leading-relaxed break-words">
                   {activeDescription}
                 </p>
               )}
@@ -195,7 +194,14 @@ export function Dialog({
             </button>
           </div>
         </div>
-        {activeChildren}
+
+        {/* Independently Scrollable Body (strictly bounded horizontally) */}
+        <div
+          ref={bodyRef}
+          className="flex-1 min-h-0 min-w-0 overflow-y-auto overflow-x-hidden overscroll-contain px-4 py-4 pb-[calc(1.5rem+env(safe-area-inset-bottom))] sm:px-6 sm:py-5 sm:pb-6"
+        >
+          {activeChildren}
+        </div>
       </div>
     </div>,
     document.body

@@ -2023,9 +2023,9 @@ export function MemberPortalView({
 
           {reqKind === "share_in" ? (
             <>
-              <div className="grid grid-cols-2 gap-4">
-                <div className="space-y-1.5">
-                  <div className="flex items-center justify-between gap-2">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <div className="space-y-1.5 min-w-0">
+                  <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5">
                     <Label htmlFor="req-shares">Number of Shares</Label>
                     {summary.member.monthlyShares &&
                       summary.member.monthlyShares > 0 && (
@@ -2050,7 +2050,7 @@ export function MemberPortalView({
                     required
                   />
                 </div>
-                <div className="space-y-1.5">
+                <div className="space-y-1.5 min-w-0">
                   <Label htmlFor="req-date">Date</Label>
                   <Input
                     id="req-date"
@@ -2062,7 +2062,7 @@ export function MemberPortalView({
                 </div>
               </div>
               <div className="rounded-xl border bg-muted/40 p-3 space-y-1 text-xs">
-                <div className="flex items-center justify-between">
+                <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
                   <span className="text-muted-foreground">
                     Total Payment ({Math.max(0, Math.floor(Number(sharesCount) || 0))} ×{" "}
                     {formatCurrency(shareValue, sym)})
@@ -2077,7 +2077,7 @@ export function MemberPortalView({
                 </div>
                 {summary.member.monthlyShares &&
                   summary.member.monthlyShares > 0 && (
-                    <div className="flex items-center justify-between text-[11px] text-muted-foreground tabular-nums">
+                    <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-0.5 text-[11px] text-muted-foreground tabular-nums">
                       <span>Expected monthly share</span>
                       <span className="font-medium text-foreground">
                         {summary.member.monthlyShares} share(s) (
@@ -2092,9 +2092,9 @@ export function MemberPortalView({
               </div>
             </>
           ) : (
-            <div className="grid grid-cols-2 gap-4">
-              <div className="space-y-1.5">
-                <div className="flex items-center justify-between">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div className="space-y-1.5 min-w-0">
+                <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5">
                   <Label htmlFor="req-amount">Amount ({sym})</Label>
                   {reqKind === "repayment" && summary.activeLoanBalance > 0 && (
                     <button
@@ -2128,7 +2128,7 @@ export function MemberPortalView({
                   required
                 />
               </div>
-              <div className="space-y-1.5">
+              <div className="space-y-1.5 min-w-0">
                 <Label htmlFor="req-date-ln">Date</Label>
                 <Input
                   id="req-date-ln"
@@ -2162,15 +2162,15 @@ export function MemberPortalView({
             <Label>Receipt / Proof</Label>
             <label className="flex flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed border-border bg-muted/30 p-4 text-center cursor-pointer transition-colors hover:border-primary/50 hover:bg-muted/50">
               {previewUrl ? (
-                <div className="space-y-2 w-full">
+                <div className="space-y-2 w-full min-w-0">
                   <img
                     src={previewUrl}
                     alt="Receipt preview"
-                    className="mx-auto max-h-40 rounded-lg object-contain border bg-card"
+                    className="mx-auto max-h-40 max-w-full rounded-lg object-contain border bg-card"
                   />
-                  <div className="flex items-center justify-center gap-1.5 text-xs text-muted-foreground">
-                    <ImageIcon className="h-3.5 w-3.5" />
-                    <span className="truncate max-w-[240px]">{file?.name}</span>
+                  <div className="flex items-center justify-center gap-1.5 text-xs text-muted-foreground min-w-0">
+                    <ImageIcon className="h-3.5 w-3.5 shrink-0" />
+                    <span className="truncate">{file?.name}</span>
                   </div>
                 </div>
               ) : (
@@ -2190,16 +2190,21 @@ export function MemberPortalView({
             </label>
           </div>
 
-          <div className="flex justify-end gap-2 pt-2">
+          <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end pt-2">
             <Button
               type="button"
               variant="outline"
               disabled={uploading}
               onClick={() => setReqOpen(false)}
+              className="w-full sm:w-auto"
             >
               Cancel
             </Button>
-            <Button type="submit" disabled={uploading}>
+            <Button
+              type="submit"
+              disabled={uploading}
+              className="w-full sm:w-auto"
+            >
               {uploading ? "Uploading to Drive..." : activeRequestMeta.submitLabel}
             </Button>
           </div>
@@ -2269,7 +2274,7 @@ export function MemberPortalView({
 
               {/* Live Monthly & End-of-Year Summary */}
               <div className="rounded-xl border border-emerald-200/80 bg-gradient-to-br from-teal-50/70 via-emerald-50/50 to-card p-3.5 space-y-2.5 tabular-nums">
-                <div className="flex items-center justify-between text-xs">
+                <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-xs">
                   <span className="text-muted-foreground">
                     Monthly contribution ({previewShares}{" "}
                     {previewShares === 1 ? "share" : "shares"} ×{" "}
@@ -2279,8 +2284,8 @@ export function MemberPortalView({
                     {formatCurrency(monthlyTotal, sym)} / mo
                   </span>
                 </div>
-                <div className="border-t border-emerald-200/70 pt-2.5 flex items-center justify-between gap-3">
-                  <div>
+                <div className="border-t border-emerald-200/70 pt-2.5 flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5">
+                  <div className="min-w-0">
                     <div className="text-xs font-semibold text-emerald-950">
                       Expected Total at End of Year
                     </div>
@@ -2295,15 +2300,20 @@ export function MemberPortalView({
                 </div>
               </div>
 
-              <div className="flex justify-end gap-2 pt-1">
+              <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end pt-1">
                 <Button
                   type="button"
                   variant="outline"
                   onClick={() => handleCloseMonthlyPrompt(false)}
+                  className="w-full sm:w-auto"
                 >
                   Later
                 </Button>
-                <Button type="submit" disabled={previewShares < 1}>
+                <Button
+                  type="submit"
+                  disabled={previewShares < 1}
+                  className="w-full sm:w-auto"
+                >
                   Save Monthly Shares
                 </Button>
               </div>

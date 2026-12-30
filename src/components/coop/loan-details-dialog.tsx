@@ -301,54 +301,54 @@ export function LoanDetailsDialog({
           )}
 
           {/* Key Financial Metrics Grid */}
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-            <div className="rounded-xl border border-orange-200/80 bg-orange-50/45 p-3">
-              <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-orange-900">
-                <span>Principal</span>
-                <HandCoins className="h-3.5 w-3.5 text-orange-600" />
+          <div className="grid grid-cols-2 gap-2.5 sm:gap-3 sm:grid-cols-4">
+            <div className="min-w-0 rounded-xl border border-orange-200/80 bg-orange-50/45 p-2.5 sm:p-3">
+              <div className="flex items-center justify-between gap-1 text-[10px] sm:text-[11px] font-semibold uppercase tracking-wider text-orange-900">
+                <span className="truncate">Principal</span>
+                <HandCoins className="h-3.5 w-3.5 shrink-0 text-orange-600" />
               </div>
-              <div className="mt-1 text-base sm:text-lg font-bold tabular-nums text-foreground">
+              <div className="mt-1 text-sm sm:text-lg font-bold tabular-nums text-foreground truncate">
                 {fmtMoney(details.principal, sym)}
               </div>
-              <div className="text-[11px] text-muted-foreground tabular-nums">
+              <div className="text-[11px] text-muted-foreground tabular-nums truncate">
                 Net: {fmtMoney(details.netProceeds, sym)}
               </div>
             </div>
 
-            <div className="rounded-xl border border-amber-200/80 bg-amber-50/45 p-3">
-              <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-amber-900">
-                <span>Total Interest</span>
-                <Percent className="h-3.5 w-3.5 text-amber-600" />
+            <div className="min-w-0 rounded-xl border border-amber-200/80 bg-amber-50/45 p-2.5 sm:p-3">
+              <div className="flex items-center justify-between gap-1 text-[10px] sm:text-[11px] font-semibold uppercase tracking-wider text-amber-900">
+                <span className="truncate">Total Interest</span>
+                <Percent className="h-3.5 w-3.5 shrink-0 text-amber-600" />
               </div>
-              <div className="mt-1 text-base sm:text-lg font-bold tabular-nums text-amber-800">
+              <div className="mt-1 text-sm sm:text-lg font-bold tabular-nums text-amber-800 truncate">
                 {fmtMoney(details.totalInterest, sym)}
               </div>
-              <div className="text-[11px] text-muted-foreground tabular-nums">
+              <div className="text-[11px] text-muted-foreground tabular-nums truncate">
                 {interestRatePct}% rate (Init:{" "}
                 {fmtMoney(details.initialInterest, sym)})
               </div>
             </div>
 
-            <div className="rounded-xl border border-emerald-200/80 bg-emerald-50/45 p-3">
-              <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-emerald-900">
-                <span>Total Paid</span>
-                <Coins className="h-3.5 w-3.5 text-emerald-600" />
+            <div className="min-w-0 rounded-xl border border-emerald-200/80 bg-emerald-50/45 p-2.5 sm:p-3">
+              <div className="flex items-center justify-between gap-1 text-[10px] sm:text-[11px] font-semibold uppercase tracking-wider text-emerald-900">
+                <span className="truncate">Total Paid</span>
+                <Coins className="h-3.5 w-3.5 shrink-0 text-emerald-600" />
               </div>
-              <div className="mt-1 text-base sm:text-lg font-bold tabular-nums text-emerald-700">
+              <div className="mt-1 text-sm sm:text-lg font-bold tabular-nums text-emerald-700 truncate">
                 {fmtMoney(details.totalPaid, sym)}
               </div>
-              <div className="text-[11px] text-muted-foreground tabular-nums">
+              <div className="text-[11px] text-muted-foreground tabular-nums truncate">
                 of {fmtMoney(details.totalPayable, sym)} payable
               </div>
             </div>
 
-            <div className="rounded-xl border border-rose-200/80 bg-rose-50/45 p-3">
-              <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-rose-900">
-                <span>Balance</span>
-                <Wallet className="h-3.5 w-3.5 text-rose-600" />
+            <div className="min-w-0 rounded-xl border border-rose-200/80 bg-rose-50/45 p-2.5 sm:p-3">
+              <div className="flex items-center justify-between gap-1 text-[10px] sm:text-[11px] font-semibold uppercase tracking-wider text-rose-900">
+                <span className="truncate">Balance</span>
+                <Wallet className="h-3.5 w-3.5 shrink-0 text-rose-600" />
               </div>
               <div
-                className={`mt-1 text-base sm:text-lg font-bold tabular-nums ${
+                className={`mt-1 text-sm sm:text-lg font-bold tabular-nums truncate ${
                   details.remainingBalance <= 0.005
                     ? "text-emerald-700"
                     : "text-rose-700"
@@ -356,7 +356,7 @@ export function LoanDetailsDialog({
               >
                 {fmtMoney(details.remainingBalance, sym)}
               </div>
-              <div className="text-[11px] text-muted-foreground tabular-nums">
+              <div className="text-[11px] text-muted-foreground tabular-nums truncate">
                 {details.remainingBalance <= 0.005
                   ? "Fully settled"
                   : `${details.repaymentPct}% paid`}
@@ -366,17 +366,19 @@ export function LoanDetailsDialog({
 
           {/* Repayment Progress & Admin Fee Strip */}
           <div className="rounded-xl border border-border/80 bg-card p-3.5 space-y-2.5">
-            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between text-xs">
               <span className="font-semibold text-foreground">
                 {details.isConfirmed
                   ? "Repayment Progress"
                   : "Estimated Loan Summary (Pending Approval)"}
               </span>
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-sky-200 bg-sky-50 px-2.5 py-0.5 text-[11px] font-medium text-sky-900 tabular-nums">
-                <Receipt className="h-3 w-3 text-sky-600" />
-                Admin Fee ({adminFeeRatePct}%):{" "}
-                <strong>{fmtMoney(details.adminFee, sym)}</strong> •{" "}
-                {details.adminFeeNote}
+              <span className="inline-flex flex-wrap items-center gap-1 rounded-lg sm:rounded-full border border-sky-200 bg-sky-50 px-2.5 py-1 sm:py-0.5 text-[11px] font-medium text-sky-900 tabular-nums max-w-full">
+                <Receipt className="h-3 w-3 shrink-0 text-sky-600" />
+                <span>
+                  Admin Fee ({adminFeeRatePct}%):{" "}
+                  <strong>{fmtMoney(details.adminFee, sym)}</strong> •{" "}
+                  {details.adminFeeNote}
+                </span>
               </span>
             </div>
             <div className="flex items-center gap-3">
@@ -415,7 +417,90 @@ export function LoanDetailsDialog({
               </div>
 
               <div className="overflow-hidden rounded-xl border border-border/80 bg-card">
-                <div className="overflow-x-auto">
+                {/* Mobile Stacked History Rows (zero horizontal overflow) */}
+                <div className="divide-y divide-border/60 sm:hidden">
+                  {details.historyRows.map((row) => (
+                    <div
+                      key={row.id}
+                      className={`p-3 space-y-2 text-xs ${
+                        row.id === loan.id
+                          ? "bg-orange-50/60"
+                          : row.isConsolidated
+                          ? "bg-slate-50/80"
+                          : ""
+                      }`}
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            {row.isConsolidated ? (
+                              <Badge variant="secondary" className="text-[10px]">
+                                Total Existing Loan
+                              </Badge>
+                            ) : row.highlightPrincipal ? (
+                              <Badge variant="warning" className="text-[10px]">
+                                {row.remarks}
+                              </Badge>
+                            ) : row.payment > 0 ? (
+                              <span className="font-semibold text-emerald-700">
+                                {row.remarks || "Repayment"}
+                              </span>
+                            ) : (
+                              <span className="font-medium text-amber-700">
+                                {row.remarks || "Monthly Interest"}
+                              </span>
+                            )}
+                          </div>
+                          <div className="mt-0.5 text-[11px] text-muted-foreground">
+                            {formatDate(row.date)}
+                            {row.dueDate && (
+                              <span className="ml-1.5 font-medium text-orange-700">
+                                • Due {formatDate(row.dueDate)}
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                        <div className="text-right shrink-0 tabular-nums">
+                          <div className="text-[10px] uppercase tracking-wider text-muted-foreground">
+                            Balance
+                          </div>
+                          <div className="font-bold text-foreground">
+                            {fmtMoney(row.balance, sym)}
+                          </div>
+                        </div>
+                      </div>
+                      <div className="grid grid-cols-2 gap-x-3 gap-y-1 rounded-lg bg-muted/40 px-2.5 py-1.5 text-[11px] tabular-nums">
+                        <div className="flex items-center justify-between gap-1">
+                          <span className="text-muted-foreground">Principal</span>
+                          <span className="font-medium text-foreground/85">
+                            {fmtCell(row.principalAmount, sym)}
+                          </span>
+                        </div>
+                        <div className="flex items-center justify-between gap-1">
+                          <span className="text-muted-foreground">Interest</span>
+                          <span className="font-medium text-amber-700">
+                            {fmtCell(row.interest, sym)}
+                          </span>
+                        </div>
+                        <div className="flex items-center justify-between gap-1">
+                          <span className="text-muted-foreground">Total</span>
+                          <span className="font-medium text-foreground">
+                            {fmtCell(row.total, sym)}
+                          </span>
+                        </div>
+                        <div className="flex items-center justify-between gap-1">
+                          <span className="text-muted-foreground">Payment</span>
+                          <span className="font-semibold text-emerald-700">
+                            {fmtCell(row.payment, sym)}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+
+                {/* Desktop Table */}
+                <div className="hidden sm:block overflow-x-auto">
                   <table className="w-full min-w-[560px] border-collapse text-xs">
                     <thead>
                       <tr className="border-b bg-muted/50 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
@@ -499,28 +584,28 @@ export function LoanDetailsDialog({
 
           {/* Member Collateral Context */}
           {summary && (
-            <div className="grid grid-cols-3 gap-2 rounded-xl border border-border/70 bg-muted/30 p-3 text-xs tabular-nums">
-              <div>
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-3 rounded-xl border border-border/70 bg-muted/30 p-3 text-xs tabular-nums">
+              <div className="flex items-center justify-between gap-2 sm:block min-w-0">
                 <div className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
                   Member Share Cap
                 </div>
-                <div className="mt-0.5 font-semibold text-emerald-700">
+                <div className="sm:mt-0.5 font-semibold text-emerald-700 truncate">
                   {fmtMoney(summary.maxLoanLimit, sym)}
                 </div>
               </div>
-              <div>
+              <div className="flex items-center justify-between gap-2 sm:block min-w-0">
                 <div className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
                   Total Active Loans
                 </div>
-                <div className="mt-0.5 font-semibold text-foreground">
+                <div className="sm:mt-0.5 font-semibold text-foreground truncate">
                   {fmtMoney(summary.activeLoanBalance, sym)}
                 </div>
               </div>
-              <div>
+              <div className="flex items-center justify-between gap-2 sm:block min-w-0">
                 <div className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
                   Remaining Loanable
                 </div>
-                <div className="mt-0.5 font-semibold text-primary">
+                <div className="sm:mt-0.5 font-semibold text-primary truncate">
                   {fmtMoney(summary.remainingLoanable, sym)}
                 </div>
               </div>
@@ -528,7 +613,7 @@ export function LoanDetailsDialog({
           )}
 
           {/* Footer Actions */}
-          <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
+          <div className="flex flex-col-reverse gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:justify-end pt-1">
             {loan.status === "pending" && onRejectLoan && (
               <Button
                 type="button"
@@ -537,7 +622,7 @@ export function LoanDetailsDialog({
                   onRejectLoan(loan.id);
                   onClose();
                 }}
-                className="text-rose-700 hover:bg-rose-50 hover:border-rose-200"
+                className="w-full sm:w-auto text-rose-700 hover:bg-rose-50 hover:border-rose-200"
               >
                 <X className="h-4 w-4" /> Reject
               </Button>
@@ -550,11 +635,17 @@ export function LoanDetailsDialog({
                   onClose();
                   onApproveLoan(loan);
                 }}
+                className="w-full sm:w-auto"
               >
                 <Check className="h-4 w-4" /> Approve &amp; Set Due Date
               </Button>
             )}
-            <Button type="button" variant="outline" onClick={onClose}>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={onClose}
+              className="w-full sm:w-auto"
+            >
               Close
             </Button>
           </div>

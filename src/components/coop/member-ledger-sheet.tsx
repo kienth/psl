@@ -210,56 +210,56 @@ export function MemberLedgerSheet({
         </div>
 
         {/* Quick Statement KPI Strip */}
-        <div className="mt-4 grid grid-cols-2 gap-3 border-t pt-4 lg:grid-cols-4">
-          <div className="rounded-xl border border-emerald-200/70 bg-emerald-50/40 p-3">
-            <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-emerald-800">
-              <span>Total Shares</span>
-              <Coins className="h-3.5 w-3.5 text-emerald-600" />
+        <div className="mt-4 grid grid-cols-2 gap-2.5 sm:gap-3 border-t pt-4 lg:grid-cols-4">
+          <div className="min-w-0 rounded-xl border border-emerald-200/70 bg-emerald-50/40 p-2.5 sm:p-3">
+            <div className="flex items-center justify-between gap-1 text-[10px] sm:text-[11px] font-semibold uppercase tracking-wider text-emerald-800">
+              <span className="truncate">Total Shares</span>
+              <Coins className="h-3.5 w-3.5 shrink-0 text-emerald-600" />
             </div>
-            <div className="mt-1 text-lg font-bold tabular-nums text-emerald-900">
+            <div className="mt-1 text-base sm:text-lg font-bold tabular-nums text-emerald-900 truncate">
               {fmtMoney(ledger.totalShareAmount, sym)}
             </div>
-            <div className="text-[11px] text-emerald-700/80">
+            <div className="text-[11px] text-emerald-700/80 truncate">
               {paidMonthsCount} of 12 months recorded
             </div>
           </div>
 
-          <div className="rounded-xl border border-orange-200/70 bg-orange-50/40 p-3">
-            <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-orange-900">
-              <span>Total Loaned</span>
-              <HandCoins className="h-3.5 w-3.5 text-orange-600" />
+          <div className="min-w-0 rounded-xl border border-orange-200/70 bg-orange-50/40 p-2.5 sm:p-3">
+            <div className="flex items-center justify-between gap-1 text-[10px] sm:text-[11px] font-semibold uppercase tracking-wider text-orange-900">
+              <span className="truncate">Total Loaned</span>
+              <HandCoins className="h-3.5 w-3.5 shrink-0 text-orange-600" />
             </div>
-            <div className="mt-1 text-lg font-bold tabular-nums text-slate-900">
+            <div className="mt-1 text-base sm:text-lg font-bold tabular-nums text-slate-900 truncate">
               {fmtMoney(ledger.totalLoanPrincipal, sym)}
             </div>
-            <div className="text-[11px] text-orange-800/80">
+            <div className="text-[11px] text-orange-800/80 truncate">
               +{fmtMoney(ledger.auditorInterest, sym)} ({ledger.interestRatePct}%
               int.)
             </div>
           </div>
 
-          <div className="rounded-xl border border-rose-200/70 bg-rose-50/40 p-3">
-            <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-rose-900">
-              <span>Ending Balance</span>
-              <ShieldAlert className="h-3.5 w-3.5 text-rose-600" />
+          <div className="min-w-0 rounded-xl border border-rose-200/70 bg-rose-50/40 p-2.5 sm:p-3">
+            <div className="flex items-center justify-between gap-1 text-[10px] sm:text-[11px] font-semibold uppercase tracking-wider text-rose-900">
+              <span className="truncate">Ending Balance</span>
+              <ShieldAlert className="h-3.5 w-3.5 shrink-0 text-rose-600" />
             </div>
-            <div className="mt-1 text-lg font-bold tabular-nums text-rose-800">
+            <div className="mt-1 text-base sm:text-lg font-bold tabular-nums text-rose-800 truncate">
               {fmtMoney(ledger.auditorBalance, sym)}
             </div>
-            <div className="text-[11px] text-rose-700/80">
+            <div className="text-[11px] text-rose-700/80 truncate">
               {fmtMoney(ledger.auditorPayment, sym)} paid so far
             </div>
           </div>
 
-          <div className="rounded-xl border border-sky-200/80 bg-sky-50/50 p-3">
-            <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-sky-900">
-              <span>Admin Fees ({ledger.adminFeeRatePct}%)</span>
-              <Receipt className="h-3.5 w-3.5 text-sky-600" />
+          <div className="min-w-0 rounded-xl border border-sky-200/80 bg-sky-50/50 p-2.5 sm:p-3">
+            <div className="flex items-center justify-between gap-1 text-[10px] sm:text-[11px] font-semibold uppercase tracking-wider text-sky-900">
+              <span className="truncate">Admin Fees ({ledger.adminFeeRatePct}%)</span>
+              <Receipt className="h-3.5 w-3.5 shrink-0 text-sky-600" />
             </div>
-            <div className="mt-1 text-lg font-bold tabular-nums text-sky-950">
+            <div className="mt-1 text-base sm:text-lg font-bold tabular-nums text-sky-950 truncate">
               {fmtMoney(ledger.totalAdminFee, sym)}
             </div>
-            <div className="text-[11px] text-sky-700/80">
+            <div className="text-[11px] text-sky-700/80 truncate">
               Deducted from loan proceeds
             </div>
           </div>
@@ -299,7 +299,59 @@ export function MemberLedgerSheet({
             </Badge>
           </div>
 
-          <div className="overflow-x-auto">
+          {/* Mobile Share Month List (no horizontal overflow on narrow screens) */}
+          <div className="divide-y divide-slate-200/70 md:hidden">
+            {ledger.shareRows.map((row, idx) => {
+              const hasPayment = row.total > 0;
+              const altBg =
+                idx % 2 === 0 ? "bg-emerald-50/35" : "bg-amber-50/35";
+              return (
+                <div
+                  key={row.monthLabel}
+                  className={`${altBg} flex items-center justify-between gap-3 px-3.5 py-2.5 text-xs`}
+                >
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1.5 font-semibold text-slate-800">
+                      {hasPayment ? (
+                        <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600 shrink-0" />
+                      ) : (
+                        <span className="h-2 w-2 rounded-full bg-slate-300 mx-0.5 shrink-0" />
+                      )}
+                      <span className="truncate">{row.monthLabel}</span>
+                    </div>
+                    <div className="mt-0.5 pl-5 text-[11px] text-slate-500">
+                      {row.dateReceived
+                        ? formatDate(row.dateReceived)
+                        : "Not recorded"}
+                    </div>
+                  </div>
+                  <div className="text-right shrink-0 tabular-nums">
+                    <div
+                      className={`font-semibold ${
+                        hasPayment ? "text-emerald-800" : "text-slate-400"
+                      }`}
+                    >
+                      {hasPayment ? fmtMoney(row.total, sym) : "—"}
+                    </div>
+                    {row.balance > 0.005 && (
+                      <div className="text-[10px] font-medium text-amber-700">
+                        Bal: {fmtMoney(row.balance, sym)}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+            <div className="flex items-center justify-between border-t-2 border-emerald-200 bg-emerald-50/60 px-3.5 py-2.5 font-bold text-emerald-950">
+              <span className="text-xs uppercase">Total Shares</span>
+              <span className="tabular-nums text-sm">
+                {fmtMoney(ledger.totalShareAmount, sym)}
+              </span>
+            </div>
+          </div>
+
+          {/* Tablet / Desktop Share Status Table */}
+          <div className="hidden md:block overflow-x-auto">
             <table className="w-full border-collapse text-xs">
               <thead>
                 <tr className="border-b bg-slate-50/90 text-[11px] uppercase tracking-wider text-slate-600">
@@ -425,7 +477,117 @@ export function MemberLedgerSheet({
               </div>
             </div>
 
-            <div className="overflow-x-auto">
+            {/* Mobile & Compact Tablet Loan Ledger Cards (zero horizontal scroll) */}
+            <div className="divide-y divide-slate-200/70 lg:hidden">
+              {filteredLoanRows.length === 0 ? (
+                <div className="py-10 px-4 text-center text-xs text-muted-foreground">
+                  No matching loan or payment entries recorded yet.
+                </div>
+              ) : (
+                filteredLoanRows.map((row) => (
+                  <div
+                    key={row.id}
+                    className={`p-3.5 space-y-2.5 text-xs ${
+                      row.isConsolidated
+                        ? "bg-slate-50/80"
+                        : row.highlightPrincipal
+                        ? "bg-orange-50/35"
+                        : "bg-card"
+                    }`}
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          {row.isConsolidated ? (
+                            <span className="inline-flex items-center rounded-md bg-slate-200/80 px-2 py-0.5 text-[11px] font-semibold text-slate-800">
+                              Total Existing Loan
+                            </span>
+                          ) : row.highlightPrincipal ? (
+                            <span className="inline-flex items-center rounded-md bg-orange-100/90 px-2 py-0.5 text-[11px] font-semibold text-orange-900">
+                              {row.remarks}
+                            </span>
+                          ) : (
+                            <span
+                              className={`font-semibold ${
+                                row.isFullPayment
+                                  ? "text-amber-700"
+                                  : row.payment > 0
+                                  ? "text-emerald-700"
+                                  : "text-slate-700"
+                              }`}
+                            >
+                              {row.remarks ||
+                                (row.payment > 0
+                                  ? "Repayment"
+                                  : "Monthly Interest")}
+                            </span>
+                          )}
+                        </div>
+                        <div className="mt-1 flex flex-wrap items-center gap-x-2 text-[11px] text-slate-500">
+                          <span>{formatDate(row.date)}</span>
+                          {row.dueDate && (
+                            <span className="font-medium text-orange-700">
+                              • Due {formatDate(row.dueDate)}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                      <div className="text-right shrink-0 tabular-nums">
+                        <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+                          Balance
+                        </div>
+                        <div className="font-bold text-sm text-slate-900">
+                          {fmtMoney(row.balance, sym)}
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-2 rounded-lg bg-muted/45 p-2 text-[11px] tabular-nums">
+                      <div>
+                        <span className="text-slate-500 block">Principal</span>
+                        <span className="font-semibold text-slate-800">
+                          {fmtNum(row.principalAmount)}
+                        </span>
+                      </div>
+                      <div>
+                        <span className="text-slate-500 block">
+                          Interest ({ledger.interestRatePct}%)
+                        </span>
+                        <span className="font-semibold text-slate-800">
+                          {fmtNum(row.interest)}
+                        </span>
+                      </div>
+                      <div>
+                        <span className="text-slate-500 block">Total</span>
+                        <span className="font-semibold text-slate-900">
+                          {fmtNum(row.total)}
+                        </span>
+                      </div>
+                      <div>
+                        <span className="text-slate-500 block">Payment</span>
+                        <span className="font-semibold text-emerald-700">
+                          {fmtNum(row.payment)}
+                        </span>
+                      </div>
+                    </div>
+
+                    {row.adminFeeAmount ? (
+                      <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-sky-200/70 bg-sky-50/50 px-2.5 py-1.5 text-[11px] text-sky-900 tabular-nums">
+                        <span>
+                          Admin Fee: <strong>{fmtMoney(row.adminFeeAmount, sym)}</strong>
+                        </span>
+                        <span className="text-sky-800/80 truncate">
+                          {row.adminFeeRemarks || ""}
+                        </span>
+                      </div>
+                    ) : null}
+                  </div>
+                ))
+              )}
+            </div>
+
+            {/* Desktop Full 9-Column Loan Ledger Table */}
+            <div className="hidden lg:block overflow-x-auto">
               <table className="w-full min-w-[820px] border-collapse text-xs">
                 <thead>
                   <tr className="border-b bg-slate-50/90 text-[11px] uppercase tracking-wider text-slate-600">

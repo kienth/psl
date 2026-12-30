@@ -139,19 +139,19 @@ export function PrivacyTermsDialog({
               <div className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
                 Device Data Never Accessed
               </div>
-              <div className="grid grid-cols-2 gap-2">
+              <div className="grid grid-cols-1 min-[380px]:grid-cols-2 gap-2">
                 {NEVER_ACCESSED_ITEMS.map((item) => {
                   const Icon = item.icon;
                   return (
                     <div
                       key={item.title}
-                      className="flex items-start gap-2.5 rounded-xl border border-border/80 bg-card p-2.5 shadow-[0_1px_2px_rgba(15,23,42,0.02)]"
+                      className="flex items-start gap-2.5 rounded-xl border border-border/80 bg-card p-2.5 shadow-[0_1px_2px_rgba(15,23,42,0.02)] min-w-0"
                     >
                       <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200/70">
                         <Icon className="h-3.5 w-3.5" />
                       </div>
                       <div className="min-w-0">
-                        <div className="text-xs font-semibold text-foreground leading-snug truncate">
+                        <div className="text-xs font-semibold text-foreground leading-snug">
                           {item.title}
                         </div>
                         <div className="text-[11px] font-medium text-emerald-700 leading-tight mt-0.5">
