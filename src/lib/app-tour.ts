@@ -50,9 +50,64 @@ export interface ReleaseUpdateEntry {
  * to date with the latest `APP_RELEASE_VERSION`.
  * ============================================================================
  */
-export const APP_RELEASE_VERSION = "2026.12.1";
+export const APP_RELEASE_VERSION = "2026.12.2";
 
 export const RELEASE_UPDATES: ReleaseUpdateEntry[] = [
+  {
+    version: "2026.12.2",
+    date: "Dec 2026",
+    title: "Monthly Share Target, Responsive Sheets & Privacy Notice",
+    summary:
+      "Set your expected monthly shares with year-end totals, enjoy cleaner mobile sheets, and view our Privacy Notice anytime.",
+    memberSteps: [
+      {
+        id: "whats-new-2026-12-2",
+        title: "What's New in This Update",
+        description:
+          "We've added monthly share targets, improved mobile screen fit across all dialogs, and included a plain-English Privacy Notice.",
+        badge: { kind: "new", label: "What's New • v2026.12.2" },
+        highlights: [
+          {
+            kind: "new",
+            title: "Expected Monthly Shares",
+            description:
+              "Set how many shares you plan to submit each month (₱500/share) to see your year-end total and pre-fill Add Shares.",
+          },
+          {
+            kind: "updated",
+            title: "Cleaner Mobile Sheets & Dialogs",
+            description:
+              "Pinned headers, stacked mobile loan details, and better screen-width fit so nothing overlaps on phones.",
+          },
+          {
+            kind: "new",
+            title: "Privacy Notice & Terms",
+            description:
+              "Tap Privacy Notice & Terms at the bottom anytime to see how this browser app protects your device and data.",
+          },
+        ],
+      },
+      {
+        id: "whats-new-2026-12-2-shares",
+        title: "Your Share Capital & Monthly Target",
+        description:
+          "Your Share Capital card now displays your monthly share target alongside your confirmed shares, and Add Shares pre-fills it for you.",
+        target: '[data-tour="kpi-cards"]',
+        badge: { kind: "updated", label: "Updated" },
+      },
+    ],
+    adminSteps: [
+      {
+        id: "whats-new-2026-12-2-admin",
+        title: "Manage Member Monthly Targets",
+        description:
+          "In Members, you can now set each member's Expected Shares / Month and inspect mobile-friendly Member Ledger & Loan Details sheets.",
+        target: '[data-tour="desktop-admin-nav"]',
+        mobileTarget: '[data-tour="mobile-admin-more"]',
+        badge: { kind: "updated", label: "Updated for Admins" },
+      },
+    ],
+  },
   {
     version: "2026.12.1",
     date: "Dec 2026",

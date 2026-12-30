@@ -1046,27 +1046,16 @@ export function MemberPortalView({
           )}
         </Card>
 
-        {/* Privacy Assurance & Terms Trigger on Login Screen */}
-        <button
-          type="button"
-          onClick={() => setPrivacyOpen(true)}
-          className="group relative flex w-full items-center justify-between gap-3 rounded-2xl border border-emerald-200/80 bg-emerald-50/55 px-3.5 py-3 text-left transition-all hover:border-emerald-300 hover:bg-emerald-50/90 active:scale-[0.99] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-        >
-          <div className="flex items-center gap-2.5 min-w-0">
-            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-emerald-600/10 text-emerald-700 ring-1 ring-emerald-200/80">
-              <ShieldCheck className="h-4 w-4" />
-            </div>
-            <div className="min-w-0">
-              <div className="text-xs font-semibold text-emerald-950 leading-tight">
-                Your device &amp; privacy are safe
-              </div>
-              <div className="text-[11px] text-emerald-900/75 truncate mt-0.5">
-                No spying or device access • Tap for Privacy &amp; Terms
-              </div>
-            </div>
-          </div>
-          <ChevronRight className="h-4 w-4 shrink-0 text-emerald-700 transition-transform group-hover:translate-x-0.5" />
-        </button>
+        {/* Minimal Privacy & Terms Link on Login Screen */}
+        <div className="relative text-center">
+          <button
+            type="button"
+            onClick={() => setPrivacyOpen(true)}
+            className="text-xs text-muted-foreground underline underline-offset-4 hover:text-foreground transition-colors cursor-pointer"
+          >
+            Privacy Notice &amp; Terms
+          </button>
+        </div>
 
         {!memberOnly && onSwitchToAdmin && (
           <div className="text-center">
@@ -2328,23 +2317,16 @@ export function MemberPortalView({
         onClose={() => setViewingAttachment(null)}
       />
 
-      {/* Member Privacy & Terms Footer */}
-      <button
-        type="button"
-        onClick={() => setPrivacyOpen(true)}
-        className="group flex w-full items-center justify-between gap-3 rounded-xl border border-border/75 bg-card/70 px-3.5 py-2.5 text-left text-xs transition-all hover:border-emerald-200 hover:bg-emerald-50/40 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-      >
-        <span className="flex items-center gap-2 text-muted-foreground min-w-0">
-          <ShieldCheck className="h-4 w-4 text-emerald-600 shrink-0" />
-          <span className="truncate">
-            Private browser app — no spying or device access
-          </span>
-        </span>
-        <span className="inline-flex items-center gap-0.5 font-semibold text-primary shrink-0">
-          Privacy &amp; Terms
-          <ChevronRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" />
-        </span>
-      </button>
+      {/* Minimal Privacy & Terms Footer */}
+      <div className="pt-2 pb-1 text-center">
+        <button
+          type="button"
+          onClick={() => setPrivacyOpen(true)}
+          className="text-[11px] text-muted-foreground underline underline-offset-4 hover:text-foreground transition-colors cursor-pointer"
+        >
+          Privacy Notice &amp; Terms
+        </button>
+      </div>
 
       {/* Read-Only Loan Breakdown Dialog for Members */}
       <LoanDetailsDialog
