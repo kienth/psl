@@ -531,8 +531,12 @@ export function MemberPortalView({
   };
 
   const openRequestModal = (defaultKind: RequestKind) => {
+    const defaultMonthlyShares =
+      summary?.member.monthlyShares && summary.member.monthlyShares > 0
+        ? summary.member.monthlyShares
+        : 1;
     setReqKind(defaultKind);
-    setSharesCount("1");
+    setSharesCount(String(defaultMonthlyShares));
     setAmount("");
     setDate(todayISO());
     setNotes("");
@@ -1109,6 +1113,11 @@ export function MemberPortalView({
                         (+{summary.pendingShareCount})
                       </span>
                     )}
+                    {summary.member.monthlyShares ? (
+                      <span className="ml-1 text-teal-700 font-medium">
+                        • {summary.member.monthlyShares}/mo
+                      </span>
+                    ) : null}
                   </span>
                   <span className="inline-flex items-center text-teal-700 opacity-75 group-hover:opacity-100 transition-opacity">
                     <ChevronRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" />
@@ -1875,7 +1884,21 @@ export function MemberPortalView({
             <>
               <div className="grid grid-cols-2 gap-4">
                 <div className="space-y-1.5">
-                  <Label htmlFor="req-shares">Number of Shares</Label>
+                  <div className="flex items-center justify-between gap-2">
+                    <Label htmlFor="req-shares">Number of Shares</Label>
+                    {summary.member.monthlyShares &&
+                      summary.member.monthlyShares > 0 && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setSharesCount(String(summary.member.monthlyShares))
+                          }
+                          className="text-xs font-medium text-primary hover:underline cursor-pointer tabular-nums"
+                        >
+                          Monthly ({summary.member.monthlyShares} sh)
+                        </button>
+                      )}
+                  </div>
                   <Input
                     id="req-shares"
                     type="number"
@@ -1897,18 +1920,34 @@ export function MemberPortalView({
                   />
                 </div>
               </div>
-              <div className="rounded-xl border bg-muted/40 p-3 flex items-center justify-between text-xs">
-                <span className="text-muted-foreground">
-                  Total Payment ({Math.max(0, Math.floor(Number(sharesCount) || 0))} ×{" "}
-                  {formatCurrency(shareValue, sym)})
-                </span>
-                <span className="text-base font-bold text-primary">
-                  {formatCurrency(
-                    Math.max(0, Math.floor(Number(sharesCount) || 0)) *
-                      shareValue,
-                    sym
+              <div className="rounded-xl border bg-muted/40 p-3 space-y-1 text-xs">
+                <div className="flex items-center justify-between">
+                  <span className="text-muted-foreground">
+                    Total Payment ({Math.max(0, Math.floor(Number(sharesCount) || 0))} ×{" "}
+                    {formatCurrency(shareValue, sym)})
+                  </span>
+                  <span className="text-base font-bold text-primary tabular-nums">
+                    {formatCurrency(
+                      Math.max(0, Math.floor(Number(sharesCount) || 0)) *
+                        shareValue,
+                      sym
+                    )}
+                  </span>
+                </div>
+                {summary.member.monthlyShares &&
+                  summary.member.monthlyShares > 0 && (
+                    <div className="flex items-center justify-between text-[11px] text-muted-foreground tabular-nums">
+                      <span>Expected monthly share</span>
+                      <span className="font-medium text-foreground">
+                        {summary.member.monthlyShares} share(s) (
+                        {formatCurrency(
+                          summary.member.monthlyShares * shareValue,
+                          sym
+                        )}
+                        /mo)
+                      </span>
+                    </div>
                   )}
-                </span>
               </div>
             </>
           ) : (

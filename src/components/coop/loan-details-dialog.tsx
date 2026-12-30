@@ -124,7 +124,12 @@ export function LoanDetailsDialog({
       };
     }
 
-    const ledger = buildMemberLedger(memberShares, memberLoans, settings);
+    const ledger = buildMemberLedger(
+      memberShares,
+      memberLoans,
+      settings,
+      summary?.member.monthlyShares
+    );
 
     const startIdx = ledger.loanRows.findIndex((r) => r.id === loan.id);
     if (startIdx === -1) {

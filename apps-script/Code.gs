@@ -173,6 +173,7 @@ function findMemberByEmail(email) {
     "joinedDate",
     "status",
     "isAdmin",
+    "monthlyShares",
   ]);
   for (var i = 0; i < members.length; i++) {
     const m = members[i];
@@ -470,10 +471,17 @@ function readAllData() {
     "joinedDate",
     "status",
     "isAdmin",
+    "monthlyShares",
   ]).map(function (m) {
     m.isAdmin =
       m.isAdmin === true ||
       String(m.isAdmin || "").trim().toLowerCase() === "true";
+    const parsedMonthly = Number(m.monthlyShares);
+    if (Number.isFinite(parsedMonthly) && parsedMonthly > 0) {
+      m.monthlyShares = Math.floor(parsedMonthly);
+    } else {
+      delete m.monthlyShares;
+    }
     return m;
   });
 
@@ -541,6 +549,7 @@ function writeAllData(payload) {
       "joinedDate",
       "status",
       "isAdmin",
+      "monthlyShares",
     ],
     payload.members || []
   );

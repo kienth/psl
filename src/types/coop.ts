@@ -21,6 +21,7 @@ export interface Member {
   joinedDate: string; // YYYY-MM-DD
   status: MemberStatus;
   isAdmin?: boolean; // Member also has unified Admin dashboard access
+  monthlyShares?: number; // Expected shares to submit per month (e.g., 2)
 }
 
 export type ShareTxType = "in" | "out";

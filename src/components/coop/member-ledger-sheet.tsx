@@ -62,8 +62,8 @@ export function MemberLedgerSheet({
   const [layoutMode, setLayoutMode] = useState<"stacked" | "split">("stacked");
 
   const ledger = useMemo(
-    () => buildMemberLedger(shares, loans, settings),
-    [shares, loans, settings]
+    () => buildMemberLedger(shares, loans, settings, member.monthlyShares),
+    [shares, loans, settings, member.monthlyShares]
   );
 
   const paidMonthsCount = useMemo(

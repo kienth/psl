@@ -51,6 +51,7 @@ const seededMembers: Member[] = REAL_2026_MEMBERS.map((m) => ({
   phone: "",
   joinedDate: "2026-01-01",
   status: "active",
+  monthlyShares: m.monthlyShares,
 }));
 
 const KIENTH_SHARE_DATES_2026: { date: string; monthLabel: string }[] = [

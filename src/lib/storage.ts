@@ -92,17 +92,28 @@ export async function pullFromAppsScript(url: string): Promise<CoopData> {
   }
 
   const members = Array.isArray(json.members)
-    ? json.members.map((m: Record<string, unknown>) => ({
-        id: String(m.id ?? ""),
-        name: String(m.name ?? ""),
-        email: String(m.email ?? ""),
-        phone: String(m.phone ?? ""),
-        joinedDate: toYmd(m.joinedDate),
-        status: m.status === "inactive" ? ("inactive" as const) : ("active" as const),
-        isAdmin:
-          m.isAdmin === true ||
-          String(m.isAdmin || "").trim().toLowerCase() === "true",
-      }))
+    ? json.members.map((m: Record<string, unknown>) => {
+        const parsedMonthly = Number(m.monthlyShares);
+        const monthlyShares =
+          Number.isFinite(parsedMonthly) && parsedMonthly > 0
+            ? Math.floor(parsedMonthly)
+            : undefined;
+        return {
+          id: String(m.id ?? ""),
+          name: String(m.name ?? ""),
+          email: String(m.email ?? ""),
+          phone: String(m.phone ?? ""),
+          joinedDate: toYmd(m.joinedDate),
+          status:
+            m.status === "inactive"
+              ? ("inactive" as const)
+              : ("active" as const),
+          isAdmin:
+            m.isAdmin === true ||
+            String(m.isAdmin || "").trim().toLowerCase() === "true",
+          ...(monthlyShares !== undefined ? { monthlyShares } : {}),
+        };
+      })
     : [];
 
   const shares = Array.isArray(json.shares)

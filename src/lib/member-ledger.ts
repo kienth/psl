@@ -81,7 +81,8 @@ const LOAN_TX_PRIORITY: Record<string, number> = {
 export function buildMemberLedger(
   memberShares: ShareTransaction[],
   memberLoans: LoanTransaction[],
-  settings: CoopSettings
+  settings: CoopSettings,
+  memberMonthlyShares?: number
 ): MemberLedgerData {
   const shareValue = settings.shareValue || 500;
   const interestRatePct = settings.monthlyInterestRate ?? 3;
@@ -105,10 +106,21 @@ export function buildMemberLedger(
     (s) => !s.status || s.status === "approved"
   );
 
-  // Estimate member's regular monthly share count from most recent deposit (default 2)
-  const deposits = confirmedShares.filter((s) => s.type === "in");
+  // Use member's explicit monthly share commitment when set; otherwise fall back
+  // to their most recent deposit (chronologically) or default of 2 shares/month.
+  const explicitMonthly =
+    typeof memberMonthlyShares === "number" &&
+    Number.isFinite(memberMonthlyShares) &&
+    memberMonthlyShares > 0
+      ? Math.floor(memberMonthlyShares)
+      : null;
+
+  const deposits = confirmedShares
+    .filter((s) => s.type === "in")
+    .sort((a, b) => a.date.localeCompare(b.date));
   const monthlyTargetShares =
-    deposits.length > 0 ? Math.max(1, deposits[deposits.length - 1].shares) : 2;
+    explicitMonthly ??
+    (deposits.length > 0 ? Math.max(1, deposits[deposits.length - 1].shares) : 2);
   const monthlyTargetAmount = monthlyTargetShares * shareValue;
 
   // Group share transactions by fiscal month (prefer explicit month name in notes, else tx.date month)

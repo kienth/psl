@@ -60,6 +60,7 @@ export function MembersView() {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
+  const [monthlySharesInput, setMonthlySharesInput] = useState("1");
   const [sharesCount, setSharesCount] = useState("0");
   const [joinedDate, setJoinedDate] = useState(todayISO());
   const [status, setStatus] = useState<MemberStatus>("active");
@@ -141,6 +142,7 @@ export function MembersView() {
     setName("");
     setEmail("");
     setPhone("");
+    setMonthlySharesInput("1");
     setSharesCount("0");
     setJoinedDate(todayISO());
     setStatus("active");
@@ -156,6 +158,9 @@ export function MembersView() {
     setName(m.name);
     setEmail(m.email);
     setPhone(m.phone);
+    setMonthlySharesInput(
+      m.monthlyShares && m.monthlyShares > 0 ? String(m.monthlyShares) : ""
+    );
     setSharesCount(String(existingSummary?.totalShares ?? 0));
     setJoinedDate(m.joinedDate);
     setStatus(m.status);
@@ -167,6 +172,15 @@ export function MembersView() {
 
   const parsedSharesInput = Math.max(0, Math.floor(Number(sharesCount) || 0));
   const computedShareCapital = parsedSharesInput * data.settings.shareValue;
+  const trimmedMonthlyShares = monthlySharesInput.trim();
+  const parsedMonthlyShares =
+    trimmedMonthlyShares === ""
+      ? undefined
+      : Math.floor(Number(trimmedMonthlyShares));
+  const computedMonthlyExpected =
+    parsedMonthlyShares && parsedMonthlyShares > 0
+      ? parsedMonthlyShares * data.settings.shareValue
+      : 0;
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -185,6 +199,14 @@ export function MembersView() {
     }
     if (!Number.isFinite(Number(sharesCount)) || Number(sharesCount) < 0) {
       setFormError("Shares must be 0 or greater.");
+      return;
+    }
+    if (
+      trimmedMonthlyShares !== "" &&
+      (!Number.isFinite(Number(trimmedMonthlyShares)) ||
+        Math.floor(Number(trimmedMonthlyShares)) < 1)
+    ) {
+      setFormError("Expected monthly shares must be at least 1.");
       return;
     }
 
@@ -230,6 +252,7 @@ export function MembersView() {
           joinedDate,
           status,
           isAdmin,
+          monthlyShares: parsedMonthlyShares,
         },
         shareDelta
       );
@@ -242,6 +265,7 @@ export function MembersView() {
           joinedDate,
           status,
           isAdmin,
+          monthlyShares: parsedMonthlyShares,
         },
         parsedSharesInput
       );
@@ -523,6 +547,11 @@ export function MembersView() {
                             </div>
                             <div className="text-xs text-muted-foreground">
                               {s.totalShares.toLocaleString()} shares
+                              {s.member.monthlyShares ? (
+                                <span className="ml-1 text-teal-700 font-medium">
+                                  • {s.member.monthlyShares}/mo
+                                </span>
+                              ) : null}
                             </div>
                           </TableCell>
 
@@ -723,7 +752,11 @@ export function MembersView() {
                       <div className="grid grid-cols-3 gap-2 text-xs tabular-nums">
                         <div className="rounded-lg bg-muted/60 p-2">
                           <div className="text-[11px] text-muted-foreground truncate">
-                            Shares ({s.totalShares})
+                            Shares ({s.totalShares}
+                            {s.member.monthlyShares
+                              ? ` • ${s.member.monthlyShares}/mo`
+                              : ""}
+                            )
                           </div>
                           <div className="font-semibold text-emerald-700 mt-0.5 truncate">
                             {formatCurrency(s.shareCapital, sym)}
@@ -843,7 +876,40 @@ export function MembersView() {
 
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div className="space-y-1.5">
-              <Label htmlFor="mem-shares">Member Shares</Label>
+              <Label htmlFor="mem-monthly-shares">
+                Expected Shares / Month
+              </Label>
+              <div className="relative">
+                <Calendar className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                <Input
+                  id="mem-monthly-shares"
+                  type="number"
+                  min={1}
+                  step={1}
+                  value={monthlySharesInput}
+                  onChange={(e) => setMonthlySharesInput(e.target.value)}
+                  placeholder="e.g., 2"
+                  className="pl-9 tabular-nums"
+                />
+              </div>
+              <p className="text-[11px] text-muted-foreground tabular-nums">
+                {computedMonthlyExpected > 0 ? (
+                  <>
+                    Expected:{" "}
+                    <span className="font-semibold text-teal-700">
+                      {formatCurrency(computedMonthlyExpected, sym)} / mo
+                    </span>{" "}
+                    ({formatCurrency(computedMonthlyExpected * 12, sym)} / yr)
+                  </>
+                ) : (
+                  "Leave blank to auto-estimate from deposits"
+                )}
+              </p>
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="mem-shares">
+                {editing ? "Current Total Shares" : "Initial Shares"}
+              </Label>
               <div className="relative">
                 <Coins className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                 <Input
@@ -866,6 +932,9 @@ export function MembersView() {
                 ({formatCurrency(data.settings.shareValue, sym)} / share)
               </p>
             </div>
+          </div>
+
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div className="space-y-1.5">
               <Label htmlFor="mem-joined">Joined Date</Label>
               <Input
