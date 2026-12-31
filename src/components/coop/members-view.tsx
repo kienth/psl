@@ -47,7 +47,7 @@ export function MembersView() {
 
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<
-    "all" | MemberStatus | "missing_email"
+    "all" | MemberStatus | "missing_email" | "shares_set"
   >("all");
 
   const [dialogOpen, setDialogOpen] = useState(false);
@@ -103,6 +103,13 @@ export function MembersView() {
     () => data.members.filter((m) => m.status === "active").length,
     [data.members]
   );
+  const sharesSetCount = useMemo(
+    () =>
+      data.members.filter(
+        (m) => typeof m.monthlyShares === "number" && m.monthlyShares > 0
+      ).length,
+    [data.members]
+  );
   const adminCount = useMemo(
     () => data.members.filter((m) => m.status === "active" && m.isAdmin).length,
     [data.members]
@@ -120,6 +127,15 @@ export function MembersView() {
     return memberSummaries.filter((s) => {
       if (statusFilter === "missing_email") {
         if (s.member.status !== "active" || s.member.email?.trim()) {
+          return false;
+        }
+      } else if (statusFilter === "shares_set") {
+        if (
+          !(
+            typeof s.member.monthlyShares === "number" &&
+            s.member.monthlyShares > 0
+          )
+        ) {
           return false;
         }
       } else if (
@@ -301,7 +317,7 @@ export function MembersView() {
       </div>
 
       {/* Compact Directory Summary Strip */}
-      <div className="grid grid-cols-3 gap-2.5 sm:gap-4 tabular-nums">
+      <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 sm:gap-4 tabular-nums">
         <div className="relative overflow-hidden rounded-2xl border border-border/80 bg-card p-3.5 sm:p-4 shadow-xs animate-card-enter">
           <div className="text-[10px] sm:text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
             Active
@@ -313,9 +329,41 @@ export function MembersView() {
             </span>
           </div>
         </div>
+        <button
+          type="button"
+          onClick={() =>
+            setStatusFilter(
+              sharesSetCount > 0 && statusFilter !== "shares_set"
+                ? "shares_set"
+                : "all"
+            )
+          }
+          style={{ animationDelay: "50ms" }}
+          className={`relative overflow-hidden rounded-2xl border p-3.5 sm:p-4 text-left shadow-xs transition-all cursor-pointer animate-card-enter ${
+            statusFilter === "shares_set"
+              ? "border-teal-400 bg-teal-50/90 ring-2 ring-teal-200"
+              : "border-border/80 bg-card hover:border-teal-300"
+          }`}
+        >
+          <div className="text-[10px] sm:text-[11px] font-semibold uppercase tracking-wider text-muted-foreground truncate">
+            Shares Set
+          </div>
+          <div
+            className={`mt-1 font-display text-lg sm:text-2xl font-bold ${
+              sharesSetCount > 0 && sharesSetCount === data.members.length
+                ? "text-emerald-700"
+                : "text-teal-700"
+            }`}
+          >
+            {sharesSetCount}
+            <span className="ml-1 text-xs font-medium text-muted-foreground">
+              / {data.members.length}
+            </span>
+          </div>
+        </button>
         <div
           className="relative overflow-hidden rounded-2xl border border-border/80 bg-card p-3.5 sm:p-4 shadow-xs animate-card-enter"
-          style={{ animationDelay: "50ms" }}
+          style={{ animationDelay: "100ms" }}
         >
           <div className="text-[10px] sm:text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
             Admins
@@ -333,7 +381,7 @@ export function MembersView() {
                 : "all"
             )
           }
-          style={{ animationDelay: "100ms" }}
+          style={{ animationDelay: "150ms" }}
           className={`relative overflow-hidden rounded-2xl border p-3.5 sm:p-4 text-left shadow-xs transition-all cursor-pointer animate-card-enter ${
             missingEmailCount > 0
               ? statusFilter === "missing_email"
@@ -367,6 +415,11 @@ export function MembersView() {
                 label: "Inactive",
                 count: data.members.length - activeCount,
               },
+              {
+                id: "shares_set" as const,
+                label: "Shares Set",
+                count: sharesSetCount,
+              },
               ...(missingEmailCount > 0
                 ? [
                     {
@@ -395,6 +448,8 @@ export function MembersView() {
                     ? "bg-white/20 text-white"
                     : pill.id === "missing_email"
                     ? "bg-amber-100 text-amber-800"
+                    : pill.id === "shares_set"
+                    ? "bg-teal-100 text-teal-800"
                     : "bg-muted text-muted-foreground"
                 }`}
               >
